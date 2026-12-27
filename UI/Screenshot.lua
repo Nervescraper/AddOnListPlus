@@ -84,9 +84,13 @@ function Screenshot:Capture(target, onDone, extra)
   end
 
   self.busy = true
+  -- The AddOn List updates its CPU numbers every second; both shots must show the same ones.
+  local onUpdate = target:GetScript("OnUpdate")
+  target:SetScript("OnUpdate", nil)
   local frame = backdrop(target)
   local restore
   local function finish(err)
+    target:SetScript("OnUpdate", onUpdate)
     frame:Hide()
     if restore then
       restore()

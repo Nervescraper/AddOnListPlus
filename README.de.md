@@ -28,7 +28,7 @@ Alles passiert direkt im Fenster des Spiels und fügt sich dort ein, als wäre e
 - **Gruppierung** nach Kategorie, nach Set oder einfach alphabetisch.
 - **Filter** für nur aktivierte oder nur deaktivierte Addons.
 
-![Die AddOn-Liste nach Sets gruppiert](docs/images/by-set.png)
+![Das Fenster zum Neuladen mit den Addons, die aktiviert und deaktiviert werden](docs/images/reload.png)
 
 ## So geht's
 
@@ -48,7 +48,11 @@ Alles passiert direkt im Fenster des Spiels und fügt sich dort ein, als wäre e
 
 ## Sets ein- und ausschalten
 
-Brauchst du manche Addons nur ab und zu, etwa zum Streamen? Pack sie in ein Set, schalte es für alle Charaktere aus und nimm ein Makro, um es für den Charakter, den du gerade spielst, ein- und auszuschalten:
+Brauchst du manche Addons nur ab und zu, etwa zum Streamen? Pack sie in ein Set, schalte es für alle Charaktere aus und mach eine Ausnahme für den Charakter, den du gerade spielst:
+
+![Das Menü eines Sets, das für alle Charaktere aus ist, mit einer Ausnahme für einen](docs/images/override.png)
+
+Oder nimm ein Makro, das die Ausnahme ein- und ausschaltet:
 
 ```
 /alp char on,reset Streaming

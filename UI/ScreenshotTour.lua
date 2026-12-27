@@ -7,9 +7,12 @@ ns.ScreenshotTour = ScreenshotTour
 
 local runtime = ns.runtime
 
--- Lets the list redraw before capturing; the performance graphs need a few seconds of samples.
+-- Lets the list redraw before capturing.
 local SETTLE = 0.8
-local GRAPH_SETTLE = 6
+-- Fills the performance graphs in seconds instead of a minute: real samples, taken faster.
+local SAMPLE_INTERVAL = 0.05
+-- Until they are full and the list, which redraws them every second, shows them.
+local GRAPH_SETTLE = 5
 
 -- Example sets, filled with matching installed add-ons (Lua patterns on folder names).
 local EXAMPLES = {
@@ -23,11 +26,40 @@ local EXAMPLES = {
     bank = true,
     except = true,
   },
+  { name = "Streaming", patterns = { "^ChatCopyPaste", "^Details_Streamer", "^OBS", "^Stream" }, off = true },
+}
+-- What the reload window shows when a raid follows a Mythic+ dungeon, as far as it's installed.
+local RELOAD = {
+  enable = { "BigWigs", "BigWigs_Core", "BigWigs_Plugins", "DBM-Core", "Details", "MRT", "WeakAuras" },
+  disable = { "MythicDungeonTools", "RaiderIO" },
 }
 local BANK_CHARACTER = "Bankalt"
 
 local function chat(message)
   ns.Print(message)
+end
+
+local getContext = ns.Game.Context
+
+-- Stages the player's current state, such as being in a raid, until `restore`.
+local function stageContext(state)
+  ns.Game.Context = function()
+    local ctx = getContext()
+    for key, value in pairs(state) do
+      ctx[key] = value
+    end
+    return ctx
+  end
+end
+
+local function installed(names)
+  local list = {}
+  for _, name in ipairs(names) do
+    if runtime.catalog.byName[name] then
+      list[#list + 1] = name
+    end
+  end
+  return list
 end
 
 -- Set by Run: aborts the tour and restores the UI when a step errors.
@@ -80,6 +112,7 @@ local function stageSets()
     if example.class then
       ns.Conditions.Toggle(set, "class", example.class)
     end
+    set.disabled = example.off
     byName[example.name] = set
   end
   return byName
@@ -93,10 +126,34 @@ local function show(groupBy, selected)
   ns.AddonListUI.Select(selected and selected.id)
 end
 
+-- The override view comes first: it takes the longest, which lets add-ons settle after a reload.
 local VIEWS = {
+  {
+    name = "override",
+    run = function(capture)
+      local sets = stageSets()
+      ns.Sets.SetOverride(sets.Streaming, ns.Game.CharacterName(), "on")
+      show("set", sets.Default)
+      C_Timer.NewTicker(SAMPLE_INTERVAL, function()
+        -- The list may close early, which ends the samples.
+        if AddonList:IsShown() then
+          ns.AddonListUI.Sample()
+        end
+      end, ns.AddonListUI.GRAPH_POINTS)
+      after(GRAPH_SETTLE, function()
+        local menu = ns.SetsPanel.OpenMenu(sets.Streaming)
+        after(SETTLE, function()
+          capture(AddonList, function()
+            Menu.GetManager():CloseMenus()
+          end, menu and { menu } or nil)
+        end)
+      end)
+    end,
+  },
   {
     name = "conditions",
     run = function(capture)
+      stageContext({ instance = "raid", maxLevel = true })
       local sets = stageSets()
       show("category", sets.Raid)
       after(SETTLE, function()
@@ -110,6 +167,7 @@ local VIEWS = {
           after(SETTLE, function()
             capture(AddonList, function()
               Menu.GetManager():CloseMenus()
+              ns.Game.Context = getContext
             end, menu and { menu } or nil)
           end)
         end)
@@ -117,12 +175,11 @@ local VIEWS = {
     end,
   },
   {
-    name = "by-set",
+    name = "reload",
     run = function(capture)
-      local sets = stageSets()
-      show("set", sets["Mythic+"])
-      after(GRAPH_SETTLE, function()
-        capture(AddonList)
+      ns.Prompt.Show({ enable = installed(RELOAD.enable), disable = installed(RELOAD.disable) }, false)
+      after(SETTLE, function()
+        capture(AddOnListPlusPrompt, ns.Prompt.Hide)
       end)
     end,
   },
@@ -156,6 +213,7 @@ local function restore(saved)
   if AddonList:IsShown() then
     HideUIPanel(AddonList)
   end
+  ns.Game.Context = getContext
   local db = ns.db
   db.sets, db.nextSetId = saved.sets, saved.nextSetId
   db.unmanaged = saved.unmanaged

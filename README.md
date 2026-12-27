@@ -28,7 +28,7 @@ Everything happens in the game's own window and looks like it belongs there. No 
 - **Grouping** by category, by set, or as one alphabetical list.
 - **Filter** for only the enabled or only the disabled add-ons.
 
-![The AddOn List grouped by set](docs/images/by-set.png)
+![The reload window, listing the add-ons to enable and disable](docs/images/reload.png)
 
 ## Getting started
 
@@ -48,7 +48,11 @@ Everything happens in the game's own window and looks like it belongs there. No 
 
 ## Switching sets on and off
 
-Need some add-ons only now and then, like for streaming? Put them in a set, switch it off for all characters, and use a macro to switch it on and off for the one you're playing:
+Need some add-ons only now and then, like for streaming? Put them in a set, switch it off for all characters, and override it for the one you're playing:
+
+![The menu of a set that is off for all characters but overridden for one](docs/images/override.png)
+
+Or use a macro, which switches the override on and off:
 
 ```
 /alp char on,reset Streaming

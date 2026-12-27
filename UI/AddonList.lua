@@ -646,3 +646,6 @@ function AddonListUI.Setup()
 end
 
 AddonListUI.LEVEL_COLORS = LEVEL_COLORS
+-- For the screenshot tour.
+AddonListUI.Sample = sample
+AddonListUI.GRAPH_POINTS = GRAPH_POINTS
