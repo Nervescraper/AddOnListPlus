@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v7 - 2026-12-27
+
 - **[New]** Override a set for the character you're playing: always on or always off. Suggested by hadevyserion on CurseForge.
 - **[New]** Conditions can be turned around to "All except these". Suggested by nemesis6151 on CurseForge.
 - **[New]** Untick "Manage" to pause your sets for a character, for example to test add-ons.
