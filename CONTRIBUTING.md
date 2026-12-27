@@ -13,6 +13,8 @@ devc busted
 
 Run the checks before committing.
 
+`/alp test` checks in the running game what the unit tests can't: it clicks through the set menu, the Manage checkbox and the reload window with example sets, prints what passed or failed, and restores your sets and add-ons. Run it on each client before a release, and keep the mouse off the window meanwhile. Like the screenshot tools, it ships only in development checkouts.
+
 To load edits in WoW, symlink the add-on folder into the AddOns folder of each client:
 
 ```sh
@@ -34,7 +36,7 @@ Use the AddOns folder of the WoW Forever and Classic clients the same way.
 The add-on extends Blizzard's `AddonList` instead of replacing it:
 
 - `hooksecurefunc("AddonList_InitAddon")` restyles each row after Blizzard draws it: checkbox state for the selected set, the performance bar, and Blizzard's status text moved left of the bar.
-- The row checkboxes' `OnClick`, the rows' `SetEnabledAll` (behind the context menu's group and reset entries) and the Enable All and Disable All buttons edit the selected set. After each edit the sets are applied to this character's enabled add-ons, so Blizzard's own reload detection, Okay and Cancel keep working.
+- The row checkboxes' `OnClick` and the rows' `SetEnabledAll` (behind the context menu's group and reset entries) edit the selected set. While a character isn't managed they work like Blizzard's, and the Enable All and Disable All buttons show. After each edit the sets are applied to this character's enabled add-ons, so Blizzard's own reload detection, Okay and Cancel keep working.
 - Edits to sets are dropped unless the list closes through Okay (`OkayButton` `PreClick`), like Blizzard drops checkbox changes on Cancel.
 - The game menu rebuilds its buttons each time it opens; a hook on `GameMenuFrame:InitButtons` renames the AddOns button.
 
@@ -53,7 +55,7 @@ Only the TGA ships; `.pkgmeta` ignores the PNG and SVG.
 
 ## Screenshots
 
-README images come from the screenshot tour, never hand-taken screenshots. `/alp shot tour` closes the AddOn List, swaps in example sets (Raid, Mythic+, Bank alt, Druid, filled with matching installed add-ons), stages each view (`VIEWS` in `UI/ScreenshotTour.lua`), captures it on a black and a white backdrop with all other UI hidden, and restores your sets at the end. Keep the mouse off the window while it runs. `/alp shot tour sets` runs one view; `/alp shot` captures the open list as it is. Then turn each pair into a transparent PNG in `docs/images/`:
+README images come from the screenshot tour, never hand-taken screenshots. `/alp shot tour` closes the AddOn List, swaps in example sets (Raid, Mythic+, Bank alt, Druid, Questing, filled with matching installed add-ons), stages each view (`VIEWS` in `UI/ScreenshotTour.lua`), captures it on a black and a white backdrop with all other UI hidden, and restores your sets at the end. Keep the mouse off the window while it runs. `/alp shot tour sets` runs one view; `/alp shot` captures the open list as it is. Then turn each pair into a transparent PNG in `docs/images/`:
 
 ```sh
 scripts/process-shots.sh              # after /alp shot tour

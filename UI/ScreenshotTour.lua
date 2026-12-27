@@ -17,6 +17,12 @@ local EXAMPLES = {
   { name = "Mythic+", patterns = { "^MythicDungeonTools", "^RaiderIO", "^Details", "^WeakAuras" }, mythic = true },
   { name = "Bank alt", patterns = { "^Bag", "^Auctionator", "^TradeSkillMaster", "^Baganator" }, bank = true },
   { name = "Druid", patterns = { "^WeakAuras" }, class = "DRUID" },
+  {
+    name = "Questing",
+    patterns = { "^Questie", "^TomTom", "^WorldQuest", "^SilverDragon", "^AllTheThings" },
+    bank = true,
+    except = true,
+  },
 }
 local BANK_CHARACTER = "Bankalt"
 
@@ -45,11 +51,11 @@ local function matching(patterns)
   return addons
 end
 
--- Replaces the sets with the examples; the Default set takes the running add-ons.
+-- Replaces the sets with the examples and manages this character; the Default set takes the running add-ons.
 local function stageSets()
   local db = ns.db
   local ctx = ns.Game.Context()
-  db.sets, db.nextSetId = {}, 1
+  db.sets, db.nextSetId, db.unmanaged = {}, 1, {}
   local default = ns.Sets.CreateDefault(db)
   for name in pairs(runtime.running) do
     default.addons[name] = true
@@ -69,6 +75,7 @@ local function stageSets()
       local character = BANK_CHARACTER .. "-" .. ctx.character:match("%-(.+)$")
       db.characters[character] = "PALADIN"
       ns.Conditions.Toggle(set, "character", character)
+      ns.Conditions.SetExcept(set, "character", example.except)
     end
     if example.class then
       ns.Conditions.Toggle(set, "class", example.class)
@@ -139,6 +146,7 @@ local function snapshot()
   return {
     sets = copy(db.sets),
     nextSetId = db.nextSetId,
+    unmanaged = copy(db.unmanaged),
     characters = copy(db.characters),
     groupBy = db.settings.groupBy,
   }
@@ -150,6 +158,7 @@ local function restore(saved)
   end
   local db = ns.db
   db.sets, db.nextSetId = saved.sets, saved.nextSetId
+  db.unmanaged = saved.unmanaged
   db.characters = saved.characters
   db.settings.groupBy = saved.groupBy
 end

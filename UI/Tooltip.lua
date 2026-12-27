@@ -74,7 +74,7 @@ local function onUpdate(owner)
   if not name or not runtime.catalog or not runtime.catalog.byName[name] then
     return
   end
-  local highlight = runtime.tooltipFromCheckbox and ns.Sets.IsSetUp(ns.db) or false
+  local highlight = runtime.tooltipFromCheckbox and ns.Events.UsesSets() or false
   local key = name .. (highlight and "+" or "-")
   if cache.key ~= key then
     cache.key, cache.lines = key, buildLines(name, highlight)

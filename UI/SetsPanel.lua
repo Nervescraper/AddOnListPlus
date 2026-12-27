@@ -8,7 +8,7 @@ ns.SetsPanel = SetsPanel
 
 local ROW_HEIGHT = 34
 -- The same alert icon the AddOn List shows next to add-ons with performance warnings.
-local ALERT_ICON = "Interface\\DialogFrame\\DialogIcon-AlertNew-16"
+local ALERT_MARKUP = "|TInterface\\DialogFrame\\DialogIcon-AlertNew-16:14:14|t "
 -- Icons in the condition line under a set's name.
 local SUMMARY_ICON = 14
 local NEW_DIALOG = "ADDONLISTPLUS_NEW_SET"
@@ -34,6 +34,13 @@ local SLIDER_INSET = 26
 local panel
 
 local MENU_ICON = 16
+-- More ticked values than this are counted instead of named.
+local MAX_NAMED = 2
+-- Fixed widths for the menu's changing texts, so ticking a value never widens the menu.
+local CONDITION_WIDTH = 200
+local NOTE_WIDTH = 150
+-- Room to measure the sentence below a condition in; more than it ever needs.
+local NOTE_ROOM = 200
 
 -- Icons are optional: a texture a client doesn't have leaves the label without it.
 local function atlasIcon(atlas, size)
@@ -58,10 +65,7 @@ local function classLabel(classFile, text)
   if not classFile then
     return text
   end
-  local color = (C_ClassColor and C_ClassColor.GetClassColor(classFile))
-    or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile])
-  text = color and color:WrapTextInColorCode(text) or text
-  return atlasIcon(GetClassAtlas and GetClassAtlas(classFile)) .. text
+  return atlasIcon(GetClassAtlas and GetClassAtlas(classFile)) .. ns.ClassColored(classFile, text)
 end
 
 -- The guild's tabard emblem in its color, as last seen; empty without a tabard design. Emblems are 64x64 cells,
@@ -192,6 +196,11 @@ local function characterLabel(character)
   return classLabel(ns.db.characters[character], character)
 end
 
+-- "Main" for "Main-Realm" and, on WoW Forever, "Main Surname".
+local function shortCharacter(character)
+  return character:match("^[^%-%s]+")
+end
+
 local function className(classFile)
   return LOCALIZED_CLASS_NAMES_MALE and LOCALIZED_CLASS_NAMES_MALE[classFile] or classFile
 end
@@ -232,7 +241,6 @@ local function describeLevel(range)
   return string.format(L["up to %s"], range.max)
 end
 
--- Short text of a set's conditions for its tooltip.
 -- Condition types by the name the player sees, sorted alphabetically in the client's language. The menu, the
 -- tooltip and the condition line under each set all use this order.
 local function conditionTitles()
@@ -280,56 +288,123 @@ local function sortedGuilds(guilds)
   return ids
 end
 
+-- The ticked values of one condition type as text, in the order the menu lists them. Level is a range instead.
+local function valueNames(set, key, text)
+  local values = set.conditions[key]
+  local names = {}
+  if key == "guild" then
+    for _, guild in ipairs(sortedGuilds(values)) do
+      names[#names + 1] = text(guild, values[guild])
+    end
+  elseif key == "profession" then
+    for _, id in ipairs(professions()) do
+      if values[id] then
+        names[#names + 1] = text(id)
+      end
+    end
+  else
+    for _, value in ipairs(ns.SortedKeys(values)) do
+      names[#names + 1] = text(value)
+    end
+  end
+  return names
+end
+
+-- " (Officer, Raider)" when only some of a guild's ranks are ticked.
+local function rankSuffix(ranks)
+  return ranks == true and "" or " (" .. table.concat(ns.SortedKeys(ranks), ", ") .. ")"
+end
+
+-- A value of each condition type with its icon, for the tooltip.
+local VALUE_TEXTS = {
+  character = characterLabel,
+  class = function(value)
+    return classLabel(value, className(value))
+  end,
+  faction = factionLabel,
+  guild = function(guild, ranks)
+    return guildLabel(guild) .. rankSuffix(ranks)
+  end,
+  instance = instanceLabel,
+  interface = interfaceLabel,
+  profession = professionLabel,
+}
+
+-- A value of each condition type as a plain name, for the menu.
+local VALUE_NAMES = {
+  character = shortCharacter,
+  class = className,
+  faction = function(faction)
+    return faction == "Alliance" and FACTION_ALLIANCE or FACTION_HORDE
+  end,
+  guild = function(guild, ranks)
+    return guildName(guild) .. rankSuffix(ranks)
+  end,
+  instance = function(instance)
+    return L[INSTANCE_LABELS[instance]]
+  end,
+  interface = interfaceLabel,
+  profession = function(id)
+    return C_TradeSkillUI.GetTradeSkillDisplayName(id)
+  end,
+}
+
 local function describeConditions(set)
   if ns.Conditions.IsEmpty(set) then
     return L["Applies to every character, everywhere."]
   end
   local lines = {}
-  local labels = {
-    character = characterLabel,
-    class = function(value)
-      return classLabel(value, className(value))
-    end,
-    faction = factionLabel,
-    instance = instanceLabel,
-    interface = interfaceLabel,
-  }
   local keys, titles = sortedConditionKeys()
   for _, key in ipairs(keys) do
     local values = set.conditions[key]
-    if values and key == "level" then
-      lines[#lines + 1] = titles.level .. ": " .. describeLevel(values)
-    elseif values and key == "guild" then
-      local names = {}
-      for _, guild in ipairs(sortedGuilds(values)) do
-        local ranks = values[guild] == true and "" or " (" .. table.concat(ns.SortedKeys(values[guild]), ", ") .. ")"
-        names[#names + 1] = guildLabel(guild) .. ranks
+    if values then
+      local text = key == "level" and describeLevel(values)
+        or table.concat(valueNames(set, key, VALUE_TEXTS[key]), ", ")
+      if ns.Conditions.IsExcept(set, key) then
+        text = string.format(L["not %s"], text)
       end
-      lines[#lines + 1] = titles.guild .. ": " .. table.concat(names, ", ")
-    elseif values and key == "profession" then
-      local names = {}
-      for _, id in ipairs(professions()) do
-        if values[id] then
-          names[#names + 1] = professionLabel(id)
-        end
-      end
-      lines[#lines + 1] = titles.profession .. ": " .. table.concat(names, ", ")
-    elseif values then
-      local names = {}
-      for _, value in ipairs(ns.SortedKeys(values)) do
-        names[#names + 1] = labels[key](value)
-      end
-      lines[#lines + 1] = titles[key] .. ": " .. table.concat(names, ", ")
+      lines[#lines + 1] = titles[key] .. ": " .. text
     end
   end
   return table.concat(lines, "\n")
+end
+
+-- What a condition is set to, for its menu entry: "Raids", "not Bank", "4", "from 10", "any".
+local function conditionHint(set, key)
+  local values = set.conditions[key]
+  if not values then
+    return L["any"]
+  elseif key == "level" then
+    return describeLevel(values)
+  end
+  local names = valueNames(set, key, VALUE_NAMES[key])
+  local hint = #names <= MAX_NAMED and table.concat(names, ", ") or tostring(#names)
+  return ns.Conditions.IsExcept(set, key) and string.format(L["not %s"], hint) or hint
+end
+
+-- The sentence below a condition's checkboxes that says what they add up to.
+local function conditionNote(set, key)
+  if not set.conditions[key] then
+    return L["Nothing ticked: applies to all."]
+  end
+  local names = valueNames(set, key, VALUE_NAMES[key])
+  local ticked = #names <= MAX_NAMED and table.concat(names, ", ") or string.format(L["the %d ticked"], #names)
+  return string.format(ns.Conditions.IsExcept(set, key) and L["All except %s."] or L["Only %s."], ticked)
+end
+
+-- A condition's menu entry, cut off with an ellipsis where it's too long.
+local function setConditionText(button, text)
+  button.fontString:SetWordWrap(false)
+  button.fontString:SetJustifyH("LEFT")
+  button.fontString:SetText(text)
+  button.fontString:SetWidth(CONDITION_WIDTH)
 end
 
 -- The open menu's condition buttons by type, to update their hints after a change in a submenu.
 local conditionButtons = {}
 local function refreshConditionButtons()
   for _, entry in pairs(conditionButtons) do
-    entry.button.fontString:SetTextToFit(entry.label())
+    setConditionText(entry.button, entry.label())
   end
 end
 
@@ -449,7 +524,40 @@ local function levelSlider(parent, set, bound)
   end)
 end
 
-local function buildConditionsMenu(root, set)
+-- Opens a set's menu. `listed` (condition type -> true) are the conditions it keeps listing while nothing is ticked in
+-- them; it carries over when the menu is rebuilt and is dropped when it closes.
+local openMenu
+
+-- Rebuilds the open menu in place, for changes that add or remove entries, and opens the condition `focus` if given.
+-- Returns the response that keeps the old menu open until then.
+local function reopenMenu(set, listed, focus)
+  C_Timer.After(0, function()
+    local menu = Menu.GetManager():GetOpenMenu()
+    if not menu then
+      return
+    end
+    local left, top = menu:GetLeft(), menu:GetTop()
+    openMenu(panel, set, listed)
+    menu = Menu.GetManager():GetOpenMenu()
+    menu:ClearAllPoints()
+    menu:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+    if focus then
+      SetsPanel.conditionMenus[focus]:ForceOpenSubmenu()
+    end
+  end)
+  return MenuResponse.Open
+end
+
+-- One of a few choices in a menu, which stays open.
+local function menuRadio(parent, label, isSelected, select)
+  parent:CreateRadio(label, isSelected, function()
+    select()
+    changed()
+    return MenuResponse.Refresh
+  end)
+end
+
+local function buildConditionsMenu(root, set, listed)
   local ctx = ns.Game.Context()
   local builders = {
     instance = function(menu)
@@ -508,53 +616,126 @@ local function buildConditionsMenu(root, set)
   local keys, titles = sortedConditionKeys()
   -- The submenu buttons by condition type, so the screenshot tour can open one.
   SetsPanel.conditionMenus = {}
-  -- A condition type in use shows its range or how many values are ticked.
   local function label(key)
-    local values = set.conditions[key]
-    if not values then
-      return titles[key]
-    end
-    local hint = key == "level" and describeLevel(values) or ns.Conditions.Count(set, key)
-    return titles[key] .. "  " .. GRAY_FONT_COLOR:WrapTextInColorCode(hint)
+    return titles[key] .. ": " .. GRAY_FONT_COLOR:WrapTextInColorCode(conditionHint(set, key))
   end
+  local unused = {}
   for _, key in ipairs(keys) do
-    local submenu = root:CreateButton(titles[key])
-    submenu:AddInitializer(function(button)
-      conditionButtons[key] = {
-        button = button,
-        label = function()
-          return label(key)
-        end,
-      }
-      button.fontString:SetTextToFit(label(key))
-    end)
-    submenu:AddResetter(function()
-      conditionButtons[key] = nil
-    end)
-    SetsPanel.conditionMenus[key] = submenu
-    builders[key](submenu)
+    if set.conditions[key] or listed[key] then
+      listed[key] = true
+      local submenu = root:CreateButton(label(key))
+      submenu:AddInitializer(function(button)
+        conditionButtons[key] = {
+          button = button,
+          label = function()
+            return label(key)
+          end,
+        }
+        setConditionText(button, label(key))
+      end)
+      submenu:AddResetter(function()
+        conditionButtons[key] = nil
+      end)
+      SetsPanel.conditionMenus[key] = submenu
+      if ns.Conditions.EXCEPT[key] then
+        for _, except in ipairs({ false, true }) do
+          menuRadio(submenu, except and L["All except these"] or L["Only these"], function()
+            return ns.Conditions.IsExcept(set, key) == except
+          end, function()
+            ns.Conditions.SetExcept(set, key, except)
+          end)
+        end
+        submenu:CreateDivider()
+      end
+      builders[key](submenu)
+      if key ~= "level" then
+        submenu:CreateDivider()
+        submenu:CreateTitle(conditionNote(set, key)):AddInitializer(function(frame)
+          local text = frame.fontString
+          text:SetFontObject("GameFontHighlightSmall")
+          text:SetTextColor(GRAY_FONT_COLOR:GetRGB())
+          text:SetJustifyH("LEFT")
+          text:SetWordWrap(true)
+          -- Blizzard limits menu texts to one line; this one is as tall as it wraps.
+          text:SetMaxLines(0)
+          text:SetSize(NOTE_WIDTH, NOTE_ROOM)
+          text:SetText(conditionNote(set, key))
+          local height = math.ceil(text:GetStringHeight())
+          text:SetHeight(height)
+          return NOTE_WIDTH, height + 4
+        end)
+      end
+      submenu:CreateDivider()
+      submenu:CreateButton(L["Remove condition"], function()
+        ns.Conditions.Remove(set, key)
+        listed[key] = nil
+        changed()
+        return reopenMenu(set, listed)
+      end)
+    else
+      unused[#unused + 1] = key
+    end
   end
 
-  root:CreateButton(L["Clear conditions"], function()
-    ns.Conditions.Clear(set)
-    changed()
-  end)
+  if #unused > 0 then
+    local add = root:CreateButton(L["+ Add condition"])
+    for _, key in ipairs(unused) do
+      add:CreateButton(titles[key], function()
+        ns.Conditions.SetExcept(set, key, false)
+        listed[key] = true
+        return reopenMenu(set, listed, key)
+      end)
+    end
+  end
 end
 
-local function openMenu(row, set)
-  MenuUtil.CreateContextMenu(row, function(_, root)
+-- The override for this character. Ticked, it starts as the opposite of the current state and can be changed below.
+local function buildOverrideMenu(root, set, listed)
+  local character = ns.Game.CharacterName()
+  local function override()
+    return ns.Sets.Override(set, character)
+  end
+  root:CreateCheckbox(string.format(L["Override for %s"], ns.Game.PlayerLabel()), function()
+    return override() ~= nil
+  end, function()
+    local opposite = ns.Conditions.Matches(set, ns.Game.Context()) and "off" or "on"
+    ns.Sets.SetOverride(set, character, not override() and opposite or nil)
+    changed()
+    return reopenMenu(set, listed)
+  end)
+  if override() then
+    for _, value in ipairs({ "on", "off" }) do
+      menuRadio(root, value == "on" and L["Always on"] or L["Always off"], function()
+        return override() == value
+      end, function()
+        ns.Sets.SetOverride(set, character, value)
+      end)
+    end
+  end
+end
+
+function openMenu(owner, set, listed)
+  listed = listed or {}
+  MenuUtil.CreateContextMenu(owner, function(_, root)
+    -- For the self-test.
+    SetsPanel.menuRoot = root
     root:CreateTitle(set.name)
     root:CreateDivider()
-    -- A switched-off set never applies, so its conditions are hidden until it's switched on again.
-    root:CreateButton(set.disabled and L["Enable"] or L["Disable"], function()
+    root:CreateCheckbox(L["On for all characters"], function()
+      return not set.disabled
+    end, function()
       set.disabled = not set.disabled or nil
       changed()
+      return reopenMenu(set, listed)
     end)
+    -- Conditions only matter while the set is on for all characters.
     if not set.disabled then
       root:CreateDivider()
-      root:CreateTitle(L["Conditions"])
-      buildConditionsMenu(root, set)
+      root:CreateTitle(L["Only when"])
+      buildConditionsMenu(root, set, listed)
     end
+    root:CreateDivider()
+    buildOverrideMenu(root, set, listed)
     root:CreateDivider()
     root:CreateCheckbox(L["Add new add-ons automatically"], function()
       return set.autoAddNew
@@ -575,8 +756,13 @@ local function showRowTooltip(row)
   local set = row.set
   GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
   GameTooltip:SetText(set.name)
-  if set.disabled then
-    GameTooltip:AddLine(L["Switched off: this set never applies."], 1, 0.3, 0.3)
+  local override = ns.Sets.Override(set, ns.Game.CharacterName())
+  if override == "on" then
+    GameTooltip:AddLine(string.format(L["Always on for %s."], ns.Game.PlayerLabel()), 0.1, 1, 0.1)
+  elseif override then
+    GameTooltip:AddLine(string.format(L["Always off for %s."], ns.Game.PlayerLabel()), 1, 0.3, 0.3)
+  elseif set.disabled then
+    GameTooltip:AddLine(L["Off for all characters"], 1, 0.3, 0.3)
   elseif ns.Conditions.Matches(set, ns.Game.Context()) then
     GameTooltip:AddLine(L["Applies to this character right now."], 0.1, 1, 0.1)
   else
@@ -600,8 +786,13 @@ local function shortLevel(range)
   return string.format(L["Lv %s"], "1-" .. range.max)
 end
 
--- The set's conditions as one short line: icons where there are some, words otherwise.
+-- What decides whether the set applies as one short line: this character's override, or the conditions with icons
+-- where there are some and words otherwise.
 local function summary(set)
+  local override = ns.Sets.Override(set, ns.Game.CharacterName())
+  if override then
+    return string.format(override == "on" and L["On for %s"] or L["Off for %s"], (UnitName("player")))
+  end
   if set.disabled then
     return L["Off"]
   end
@@ -659,16 +850,21 @@ local function summary(set)
         add(guildIcon(id, SUMMARY_ICON), guildName(id))
       end
     end,
-    -- Just the count; the tooltip names them.
+    -- One character by name, more as a count; the tooltip names them.
     character = function()
       local count = ns.Conditions.Count(set, "character")
       if count > 0 then
-        parts[#parts + 1] = (count == 1 and L["1 character"] or string.format(L["%d characters"], count)) .. " "
+        local name = shortCharacter(next(conditions.character))
+        parts[#parts + 1] = (count == 1 and name or string.format(L["%d characters"], count)) .. " "
       end
     end,
   }
   for _, key in ipairs((sortedConditionKeys())) do
+    local before = #parts
     partsFor[key]()
+    if #parts > before and ns.Conditions.IsExcept(set, key) then
+      parts[before + 1] = string.format(L["Not %s"], parts[before + 1])
+    end
   end
   return (table.concat(parts):gsub("%s+$", ""))
 end
@@ -846,6 +1042,8 @@ function SetsPanel.OpenMenu(set)
   return menu
 end
 
+local UNMANAGED_ALPHA = 0.35
+local MANAGE_CHECK = 20
 local LEGEND_BOTTOM = 8
 local LEGEND_CHECK = 14
 -- Blizzard's AddOn List title colors for add-ons that load and that don't.
@@ -909,6 +1107,53 @@ local function createLegend()
   return legend
 end
 
+-- The checkbox at the top of the panel: whether the sets decide this character's add-ons.
+local function createManage()
+  local manage = CreateFrame("Frame", nil, panel.List)
+  manage:SetPoint("TOPLEFT", panel, "TOPLEFT", 10, -8)
+  manage:SetPoint("RIGHT", panel, "RIGHT", -10, 0)
+  manage.Check = CreateFrame("CheckButton", nil, manage, "MinimalCheckboxTemplate")
+  manage.Check:SetSize(MANAGE_CHECK, MANAGE_CHECK)
+  manage.Check:SetPoint("TOPLEFT")
+  manage.Label = manage:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+  manage.Label:SetPoint("LEFT", manage.Check, "RIGHT", 4, 0)
+  manage.Label:SetPoint("RIGHT")
+  manage.Label:SetJustifyH("LEFT")
+  manage.Label:SetWordWrap(false)
+  manage.Note = manage:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  manage.Note:SetPoint("TOPLEFT", 0, -MANAGE_CHECK - 4)
+  manage.Note:SetPoint("RIGHT")
+  manage.Note:SetJustifyH("LEFT")
+  manage.Divider = manage:CreateTexture(nil, "ARTWORK")
+  manage.Divider:SetColorTexture(1, 1, 1, 0.15)
+  manage.Divider:SetHeight(1)
+  manage.Divider:SetPoint("BOTTOMLEFT")
+  manage.Divider:SetPoint("BOTTOMRIGHT")
+  manage.Check:SetScript("OnClick", function(check)
+    PlaySound(
+      check:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF
+    )
+    ns.Events.SetManaged(check:GetChecked())
+  end)
+  return manage
+end
+
+-- Unmanaged, the sets are dimmed and don't react to clicks.
+local function updateManage(managed)
+  local manage = panel.Manage
+  manage.Check:SetChecked(managed)
+  manage.Label:SetText(string.format(L["Manage %s"], ns.Game.PlayerLabel()))
+  -- The label is part of the click area.
+  manage.Check:SetHitRectInsets(0, -manage.Label:GetStringWidth() - 4, 0, 0)
+  manage.Note:SetText(managed and L["Untick to pause your sets."] or L["Your sets are paused. Tick to resume."])
+  manage:SetHeight(MANAGE_CHECK + 4 + manage.Note:GetStringHeight() + 7)
+  panel.Cover:SetShown(not managed)
+  for _, region in ipairs({ panel.ListArea, panel.ScrollBox, panel.ScrollBar, panel.Legend }) do
+    region:SetAlpha(managed and 1 or UNMANAGED_ALPHA)
+  end
+  panel.NewButton:SetEnabled(managed)
+end
+
 -- Sizes the legend's lines to their wrapped text and returns the legend's height.
 local function layoutLegend(legend)
   local height = 0
@@ -932,8 +1177,13 @@ function SetsPanel.Refresh()
     updateSetup(panel.Setup)
     return
   end
-  local noneApplies = #ns.Resolver.ActiveSets(ns.db, ns.Game.Context()) == 0
+  local managed = ns.Events.UsesSets()
+  updateManage(managed)
+  local noneApplies = managed and #ns.Resolver.ActiveSets(ns.db, ns.Game.Context()) == 0
   panel.Alert:SetShown(noneApplies)
+  panel.Alert:SetText(
+    ALERT_MARKUP .. string.format(L["No set applies to %s. Only AddOn List+ loads."], (UnitName("player")))
+  )
   local bottom = LEGEND_BOTTOM + layoutLegend(panel.Legend) + 6
   if noneApplies then
     bottom = bottom + panel.Alert:GetStringHeight() + 8
@@ -1035,6 +1285,8 @@ function SetsPanel.Setup()
   panel.List = CreateFrame("Frame", nil, panel)
   panel.List:SetAllPoints()
 
+  panel.Manage = createManage()
+
   local newButton = CreateFrame("Button", nil, panel.List, "SharedButtonSmallTemplate")
   newButton:SetSize(120, 22)
   newButton:SetPoint("BOTTOMLEFT", AddonList, "BOTTOMLEFT", 7, 4)
@@ -1042,10 +1294,11 @@ function SetsPanel.Setup()
   newButton:SetScript("OnClick", function()
     StaticPopup_Show(NEW_DIALOG)
   end)
+  panel.NewButton = newButton
 
-  -- The list's area; it ends above the legend, and above the alert while the alert shows.
+  -- The list's area below the checkbox; it ends above the legend, and above the alert while the alert shows.
   panel.ListArea = CreateFrame("Frame", nil, panel.List)
-  panel.ListArea:SetPoint("TOPLEFT", panel, "TOPLEFT", 4, -6)
+  panel.ListArea:SetPoint("TOPLEFT", panel.Manage, "BOTTOMLEFT", -6, -4)
   panel.ListArea:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -4, 6)
 
   panel.Legend = createLegend()
@@ -1055,8 +1308,6 @@ function SetsPanel.Setup()
   panel.Alert:SetPoint("BOTTOMLEFT", panel.Legend, "TOPLEFT", 0, 8)
   panel.Alert:SetPoint("RIGHT", panel, "RIGHT", -10, 0)
   panel.Alert:SetJustifyH("LEFT")
-  local alertIcon = GetFileIDFromPath and GetFileIDFromPath(ALERT_ICON) and ("|T" .. ALERT_ICON .. ":14:14|t ") or ""
-  panel.Alert:SetText(alertIcon .. L["No set applies to this character. Its add-ons stay as they are."])
 
   panel.ScrollBox = CreateFrame("Frame", nil, panel.List, "WowScrollBoxList")
   panel.ScrollBox:SetPoint("TOPLEFT", panel.ListArea, "TOPLEFT")
@@ -1077,6 +1328,13 @@ function SetsPanel.Setup()
     { top, CreateAnchor("BOTTOMRIGHT", panel.ListArea, "BOTTOMRIGHT", -18, 0) },
     { top, CreateAnchor("BOTTOMRIGHT", panel.ListArea, "BOTTOMRIGHT") }
   )
+
+  -- Takes the clicks on the sets while this character isn't managed.
+  panel.Cover = CreateFrame("Frame", nil, panel.List)
+  panel.Cover:SetPoint("TOPLEFT", panel.ListArea, "TOPLEFT")
+  panel.Cover:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT")
+  panel.Cover:SetFrameLevel(panel.ScrollBox:GetFrameLevel() + 50)
+  panel.Cover:EnableMouse(true)
 
   panel.Setup = createSetup()
 end

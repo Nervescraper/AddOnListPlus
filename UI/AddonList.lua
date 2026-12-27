@@ -53,6 +53,9 @@ function AddonListUI.Refresh()
   if AddonList and AddonList.Dropdown then
     AddonList.Dropdown:SetShown(not ns.Sets.IsSetUp(ns.db))
   end
+  if AddonList then
+    AddonListUI.LayoutFooter()
+  end
   if AddonList and AddonList:IsShown() then
     AddonList_Update()
   end
@@ -62,7 +65,7 @@ function AddonListUI.Refresh()
 end
 
 local function updateCheckbox(entry, name)
-  if not ns.Sets.IsSetUp(ns.db) then
+  if not ns.Events.UsesSets() then
     return
   end
   local set = AddonListUI.SelectedSet()
@@ -90,10 +93,10 @@ local function setIncluded(set, name, included)
   end
 end
 
--- Before setup the checkboxes work like Blizzard's.
+-- Before setup, and while this character isn't managed, the checkboxes work like Blizzard's.
 local function onCheckboxClick(checkbox)
   local entry = checkbox:GetParent()
-  if not ns.Sets.IsSetUp(ns.db) then
+  if not ns.Events.UsesSets() then
     AddonList_Enable(entry:GetID(), checkbox:GetChecked())
     return
   end
@@ -115,7 +118,7 @@ end
 -- Replaces Blizzard's SetEnabledAll on list rows, behind the context menu's group and reset entries: `enabled` true
 -- or false includes or excludes the row's add-on and its nested ones, nil resets them to their default state.
 local function setEnabledAll(row, enabled)
-  if not ns.Sets.IsSetUp(ns.db) then
+  if not ns.Events.UsesSets() then
     AddonListNodeMixin.SetEnabledAll(row, enabled)
     return
   end
@@ -267,24 +270,6 @@ local function refreshGraphs()
   end)
 end
 
-local function setAll(included)
-  if not ns.Sets.IsSetUp(ns.db) then
-    if included then
-      AddonList_EnableAll()
-    else
-      AddonList_DisableAll()
-    end
-    return
-  end
-  local set = AddonListUI.SelectedSet()
-  for _, name in ipairs(runtime.catalog.names) do
-    if name ~= ADDON_NAME then
-      ns.Sets.SetAddOn(set, name, included)
-    end
-  end
-  AddonListUI.ApplyEdits()
-end
-
 local GROUP_LABELS = {
   category = "By category",
   set = "By set",
@@ -361,7 +346,7 @@ local function createGroupDropdown()
 end
 
 -- The sets panel is the left part of the AddOn List; Blizzard's content moves right by this much while it shows.
-local SIDE_WIDTH = 180
+local SIDE_WIDTH = 208
 -- Same as Iconic: the logo, smaller than the portrait circle, on black.
 local LOGO = "Interface\\AddOns\\AddOnListPlus\\Assets\\logo"
 local LOGO_SIZE = 50
@@ -434,6 +419,20 @@ function AddonListUI.SetSideShown(shown)
   AddonList.EnableAllButton:SetPoint("BOTTOMLEFT", AddonList, "BOTTOMLEFT", shown and offset or 7, 4)
 end
 
+-- Enable All and Disable All only show while the checkboxes work like Blizzard's; the out-of-date checkbox takes
+-- their place otherwise.
+function AddonListUI.LayoutFooter()
+  local usesSets = ns.Events.UsesSets()
+  AddonList.EnableAllButton:SetShown(not usesSets)
+  AddonList.DisableAllButton:SetShown(not usesSets)
+  AddonList.ForceLoad:ClearAllPoints()
+  if usesSets then
+    AddonList.ForceLoad:SetPoint("LEFT", AddonList.EnableAllButton, "LEFT", 2, 0)
+  else
+    AddonList.ForceLoad:SetPoint("LEFT", AddonList.DisableAllButton, "RIGHT", 10, 0)
+  end
+end
+
 -- One window: the logo portrait, the add-on's name as title and a settings gear, like Iconic.
 -- Shows the logo in a ButtonFrameTemplate frame's portrait and the add-on's name as its title.
 function AddonListUI.Brand(frame)
@@ -456,7 +455,7 @@ local function brandFrame()
 end
 
 -- Search on the left, then Group by and the character dropdown (before setup only); "Load out of date AddOns" moves
--- to the footer.
+-- to the footer and the settings.
 -- Blizzard's "AddOn Usage" block becomes one small line of totals at the left of the header row, level with the
 -- search box; the block itself collapses so the list starts right below the header.
 local SUMMARY_HEIGHT = 1
@@ -520,12 +519,7 @@ local function layoutControls()
     AddonList.Dropdown:SetPoint("RIGHT", groupDropdown, "LEFT", -6, 0)
   end
 
-  local forceLoad = AddonList.ForceLoad
-  if forceLoad then
-    forceLoad:ClearAllPoints()
-    forceLoad:SetSize(24, 24)
-    forceLoad:SetPoint("LEFT", AddonList.DisableAllButton, "RIGHT", 10, 0)
-  end
+  AddonList.ForceLoad:SetSize(24, 24)
   AddonListUI.SetSideShown(false)
 end
 
@@ -550,6 +544,8 @@ function AddonListUI.Setup()
     runtime.snapshot = ns.Sets.Snapshot(ns.db)
     runtime.saving = false
     runtime.selectedSetId = AddonListUI.FirstSetId()
+    -- Offered only while it blocks an add-on; it stays until the list closes, so a click can be undone.
+    AddonList.ForceLoad:SetShown(C_AddOns.IsAddonVersionCheckEnabled() and AddonList_HasOutOfDate())
     -- The graphs start fresh with a first sample each time the list opens.
     runtime.samples = nil
     sample()
@@ -569,11 +565,10 @@ function AddonListUI.Setup()
     runtime.saving = false
   end)
 
-  AddonList.EnableAllButton:SetScript("OnClick", function()
-    setAll(true)
-  end)
-  AddonList.DisableAllButton:SetScript("OnClick", function()
-    setAll(false)
+  -- This add-on stays on, so there is a way back.
+  AddonList.DisableAllButton:HookScript("OnClick", function()
+    C_AddOns.EnableAddOn(ADDON_NAME, ns.Game.Character())
+    AddonList_Update()
   end)
 
   local elapsed = 0

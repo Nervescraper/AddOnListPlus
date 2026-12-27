@@ -36,6 +36,7 @@ UI/API.lua
 #@do-not-package@
 UI/Screenshot.lua
 UI/ScreenshotTour.lua
+UI/SelfTest.lua
 #@end-do-not-package@
 UI/SlashCommands.lua
 UI/Events.lua

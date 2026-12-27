@@ -27,7 +27,12 @@ function Sync.IsEmpty(changes)
   return #changes.enable == 0 and #changes.disable == 0
 end
 
--- Whether a mismatch should be reported now. `state`: { mode, silenced, inCombat, listShown }.
+-- Identifies a set of changes, to recognize ones the player already answered.
+function Sync.Key(changes)
+  return table.concat(changes.enable, ",") .. "|" .. table.concat(changes.disable, ",")
+end
+
+-- Whether a mismatch should be reported now. `state`: { mode, declined, inCombat, listShown }.
 function Sync.ShouldReport(state)
-  return state.mode ~= "ignore" and not state.silenced and not state.inCombat and not state.listShown
+  return state.mode ~= "ignore" and not state.declined and not state.inCombat and not state.listShown
 end

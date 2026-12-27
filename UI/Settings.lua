@@ -65,6 +65,26 @@ function SettingsPage.Setup()
     L["A graph and the current share of frame time on each loaded add-on's row, once a second for the last minute."]
   )
 
+  -- Blizzard's own setting; the AddOn List shows its checkbox only while it blocks an add-on.
+  local outOfDate = Settings.RegisterProxySetting(
+    category,
+    "ADDONLISTPLUS_LOAD_OUT_OF_DATE",
+    Settings.VarType.Boolean,
+    ADDON_FORCE_LOAD,
+    false,
+    function()
+      return not C_AddOns.IsAddonVersionCheckEnabled()
+    end,
+    function(load)
+      C_AddOns.SetAddonVersionCheck(not load)
+    end
+  )
+  Settings.CreateCheckbox(
+    category,
+    outOfDate,
+    L["Also loads add-ons made for an older version of the game. Takes effect after a reload."]
+  )
+
   local rename = Settings.RegisterAddOnSetting(
     category,
     "ADDONLISTPLUS_RENAME_MENU_BUTTON",

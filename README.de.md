@@ -18,7 +18,9 @@ Alles passiert direkt im Fenster des Spiels und fügt sich dort ein, als wäre e
 
 ## Funktionen
 
-- **Sets** links neben der Liste. Ein Set lässt sich auf bestimmte Charaktere, Klassen, eine Fraktion, Berufe, Gilden oder nur einige ihrer Ränge, einen Stufenbereich oder einen Ort beschränken, etwa Schlachtzüge, Mythisch+ oder Tiefen. Gelten mehrere Sets, werden sie zusammengelegt.
+- **Sets** links neben der Liste. Ein Set lässt sich auf bestimmte Charaktere, Klassen, eine Fraktion, Berufe, Gilden oder nur einige ihrer Ränge, einen Stufenbereich oder einen Ort beschränken, etwa Schlachtzüge, Mythisch+ oder Tiefen – oder auf alle außer den ausgewählten. Gelten mehrere Sets, werden sie zusammengelegt.
+- **Ausnahmen:** Schalte ein Set für den Charakter, den du gerade spielst, immer ein oder immer aus, egal was seine Bedingungen sagen.
+- **Jederzeit pausieren:** Schalte „Verwalten“ für einen Charakter aus, um seine Addons zu ändern, ohne deine Sets anzufassen. Praktisch zum Testen.
 - **Neu laden, wenn nötig:** Passen die geladenen Addons nach dem Einloggen oder einem Zonenwechsel nicht zu deinen Sets, fragt AddOn List+ nach.
 - **Neue Addons** landen automatisch in deinem Default-Set.
 - **Abhängigkeiten:** Aktivierst du ein Addon, kommen die Addons, die es braucht, gleich mit. Seine Module bleiben, wie du sie eingestellt hast; per Rechtsklick auf das Addon schaltest du es samt Modulen.
@@ -31,7 +33,7 @@ Alles passiert direkt im Fenster des Spiels und fügt sich dort ein, als wäre e
 
 1. Öffne die AddOn-Liste über das Spielmenü oder mit `/alp`.
 2. Fang mit den Addons dieses Charakters an – oder bei null.
-3. Klick auf **Neues Set**, hak die gewünschten Addons an und leg per Rechtsklick fest, wo das Set gelten soll.
+3. Klick auf **Neues Set**, hak die gewünschten Addons an und füg per Rechtsklick Bedingungen hinzu, wann das Set gelten soll.
    Tipp: Mit Umschalt-Klick verschiebst du ein Addon ins ausgewählte Set und nimmst es aus allen anderen heraus. So lässt sich die Liste später leicht aufteilen.
 
 ## Befehle
@@ -39,15 +41,16 @@ Alles passiert direkt im Fenster des Spiels und fügt sich dort ein, als wäre e
 - `/alp` öffnet die AddOn-Liste.
 - `/alp sync` prüft deine Sets sofort, statt bis zum nächsten Login oder Zonenwechsel zu warten.
 - `/alp why` zeigt, welche Sets für diesen Charakter gelten und warum die anderen nicht. Praktisch, wenn ein Addon nicht lädt und du nicht weißt, warum.
-- `/alp on <Set>` und `/alp off <Set>` schalten ein Set ein oder aus. Ein ausgeschaltetes Set gilt nie.
-- `/alp toggle <Set>` schaltet ein Set ein, wenn es aus ist, und aus, wenn es an ist.
+- `/alp all on <Set>` und `/alp all off <Set>` schalten ein Set für alle Charaktere.
+- `/alp char on <Set>` und `/alp char off <Set>` schalten ein Set für den Charakter, den du gerade spielst, immer ein oder immer aus. Mit `/alp char reset <Set>` gilt wieder die Einstellung für alle Charaktere.
+- Gibst du mehrere Schritte an, etwa `/alp char on,reset <Set>`, kommt jedes Mal der nächste an die Reihe.
 
 ## Sets ein- und ausschalten
 
-Brauchst du manche Addons nur ab und zu, etwa zum Streamen? Pack sie in ein Set und schalte es per Makro:
+Brauchst du manche Addons nur ab und zu, etwa zum Streamen? Pack sie in ein Set, schalte es für alle Charaktere aus und nimm ein Makro, um es für den Charakter, den du gerade spielst, ein- und auszuschalten:
 
 ```
-/alp toggle Streaming
+/alp char on,reset Streaming
 /reload
 ```
 

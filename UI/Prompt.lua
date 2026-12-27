@@ -2,8 +2,8 @@ local ADDON_NAME, ns = ...
 
 local L = ns.L
 
--- The reload window shown when the loaded add-ons don't match the sets: what will be enabled and disabled, Reload UI
--- and Later, and a checkbox to stop asking until the next reload.
+-- The reload window shown when the loaded add-ons don't match the sets: what will be enabled and disabled, Reload UI,
+-- Later, and a quiet way to stop managing this character.
 local Prompt = {}
 ns.Prompt = Prompt
 
@@ -70,7 +70,6 @@ local function create()
   frame.Intro:SetPoint("TOPLEFT", inset, "TOPLEFT", 12, -12)
   frame.Intro:SetPoint("RIGHT", inset, "RIGHT", -12, 0)
   frame.Intro:SetJustifyH("LEFT")
-  frame.Intro:SetText(L["Your add-ons don't match your sets."])
 
   frame.ScrollBox = CreateFrame("Frame", nil, frame, "WowScrollBox")
   frame.ScrollBox:SetPoint("TOPLEFT", frame.Intro, "BOTTOMLEFT", 0, -SECTION_GAP)
@@ -85,6 +84,10 @@ local function create()
   frame.Content = content
   frame.Enable = createSection(content)
   frame.Disable = createSection(content)
+  -- How to keep the add-ons, shown when no set applies.
+  frame.Hint = content:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+  frame.Hint:SetJustifyH("LEFT")
+  frame.Hint:SetPoint("RIGHT", content, "RIGHT")
   ScrollUtil.InitScrollBoxWithScrollBar(frame.ScrollBox, frame.ScrollBar, CreateScrollBoxLinearView())
 
   local later = CreateFrame("Button", nil, frame, "SharedButtonSmallTemplate")
@@ -94,6 +97,7 @@ local function create()
   later:SetScript("OnClick", function()
     frame:Hide()
   end)
+  frame.Later = later
   local reload = CreateFrame("Button", nil, frame, "SharedButtonSmallTemplate")
   reload:SetSize(100, 22)
   reload:SetPoint("RIGHT", later, "LEFT", 0, 0)
@@ -101,24 +105,48 @@ local function create()
   reload:SetScript("OnClick", function()
     ns.Events.ApplyAndReload()
   end)
+  frame.Reload = reload
 
-  frame.Silence = CreateFrame("CheckButton", nil, frame, "MinimalCheckboxTemplate")
-  frame.Silence:SetSize(22, 22)
-  frame.Silence:SetPoint("BOTTOMLEFT", 8, 4)
-  local label = frame.Silence:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-  label:SetPoint("LEFT", frame.Silence, "RIGHT", 2, 0)
-  label:SetText(L["Don't ask again until reload"])
+  -- Plain gray text, so nobody clicks it just to get rid of the window.
+  local stop = CreateFrame("Button", nil, frame)
+  stop:SetNormalFontObject("GameFontDisableSmall")
+  stop:SetHighlightFontObject("GameFontHighlightSmall")
+  stop:SetText(string.format(L["Don't manage %s"], (UnitName("player"))))
+  stop:SetSize(stop:GetTextWidth() + 8, 22)
+  stop:SetPoint("BOTTOMLEFT", 8, 4)
+  stop:SetScript("OnClick", ns.Events.StopManaging)
+  stop:SetScript("OnEnter", function(owner)
+    GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+    GameTooltip:SetText(owner:GetText())
+    GameTooltip:AddLine(
+      string.format(
+        L["%s keeps its current add-ons. You can turn this back on in the AddOn List."],
+        ns.Game.PlayerLabel()
+      ),
+      1,
+      1,
+      1,
+      true
+    )
+    GameTooltip:Show()
+  end)
+  stop:SetScript("OnLeave", GameTooltip_Hide)
+  frame.Stop = stop
 
-  -- Closing in any way but Reload UI is "Later", and stops asking when the checkbox is ticked.
+  -- Closing in any way but Reload UI is "Later": the same changes aren't asked about again.
   frame:SetScript("OnHide", function()
-    if frame.Silence:GetChecked() then
-      ns.Events.Silence()
+    if frame.changesKey then
+      ns.runtime.declined[frame.changesKey] = true
     end
   end)
 end
 
--- Lays out the enable and disable sections, the second below the first, and sizes the scroll content to them.
-local function fill(changes)
+-- Lays out the enable and disable sections and the hint below each other, and sizes the scroll content to them.
+local function fill(changes, noneApplies)
+  frame.Intro:SetText(
+    noneApplies and string.format(L["No set applies to %s, so only AddOn List+ will load."], ns.Game.PlayerLabel())
+      or L["Your add-ons don't match your sets."]
+  )
   local enable, disable = frame.Enable, frame.Disable
   local sections = {}
   enable.Heading:SetText(string.format(L["Enable (%d)"], #changes.enable))
@@ -144,23 +172,36 @@ local function fill(changes)
     end
     height = height + section.Heading:GetStringHeight() + 4 + section.Names:GetStringHeight()
   end
+  frame.Hint:SetShown(noneApplies)
+  if noneApplies then
+    frame.Hint:SetText(
+      string.format(
+        L["To keep these add-ons, stop managing %s with sets. You can turn this back on in the AddOn List."],
+        ns.Game.PlayerLabel()
+      )
+    )
+    frame.Hint:SetPoint("TOPLEFT", sections[#sections].Names, "BOTTOMLEFT", 0, -SECTION_GAP)
+    height = height + SECTION_GAP + frame.Hint:GetStringHeight()
+  end
   frame.Content:SetHeight(math.max(1, height))
   frame.ScrollBox:FullUpdate(ScrollBoxConstants.UpdateImmediately)
   frame.ScrollBox:ScrollToBegin()
 end
 
-function Prompt.Show(changes)
+-- `noneApplies`: no set applies to this character, so everything else gets disabled.
+function Prompt.Show(changes, noneApplies)
   if not frame then
     create()
   end
-  frame.Silence:SetChecked(false)
+  frame.changesKey = ns.Sync.Key(changes)
   frame:Show()
-  fill(changes)
+  fill(changes, noneApplies)
 end
 
+-- Closes the window without counting as "Later".
 function Prompt.Hide()
   if frame and frame:IsShown() then
-    frame.Silence:SetChecked(false)
+    frame.changesKey = nil
     frame:Hide()
   end
 end

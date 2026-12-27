@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 
--- A set applies when every condition type it uses matches. Most types are a list of values (any one matches); the
+-- A set applies when every condition type it uses matches; a type in `except` matches when none of its values do. Most types are a list of values (any one matches); the
 -- level is a range { min, max }, where min "max" means max level and a missing bound means no limit. A guild is
 -- true for the whole guild or a list of rank names; NO_GUILD stands for characters in no guild.
 -- The context (`ctx`) is the player's current state: { character, class, faction, guild, guildRank, professions,
@@ -78,6 +78,9 @@ Conditions.TYPES = {
 -- Condition types that change during a session; the others are fixed for a character at login.
 Conditions.DYNAMIC = { guild = true, profession = true, level = true, instance = true, interface = true }
 
+-- Condition types that can be turned around to "all except these".
+Conditions.EXCEPT = { character = true, class = true, guild = true, profession = true, instance = true }
+
 local function isSet(values)
   return type(values) == "table" and next(values) ~= nil
 end
@@ -91,8 +94,22 @@ function Conditions.IsEmpty(set)
   return true
 end
 
+function Conditions.IsExcept(set, key)
+  return set.except ~= nil and set.except[key] == true
+end
+
+function Conditions.SetExcept(set, key, enabled)
+  local except = set.except or {}
+  except[key] = enabled or nil
+  set.except = next(except) and except or nil
+end
+
 -- Returns whether `set` applies in `ctx`, and the keys of the condition types that don't match.
 function Conditions.Matches(set, ctx)
+  local override = ns.Sets.Override(set, ctx.character)
+  if override then
+    return override == "on", override == "off" and { "override" } or {}
+  end
   -- A switched-off set never applies.
   if set.disabled then
     return false, { "off" }
@@ -100,7 +117,7 @@ function Conditions.Matches(set, ctx)
   local failed = {}
   for _, condition in ipairs(Conditions.TYPES) do
     local values = set.conditions[condition.key]
-    if isSet(values) and not condition.matches(values, ctx) then
+    if isSet(values) and condition.matches(values, ctx) == Conditions.IsExcept(set, condition.key) then
       failed[#failed + 1] = condition.key
     end
   end
@@ -212,6 +229,7 @@ function Conditions.ToggleRank(set, guild, rank, ranks)
   end
 end
 
-function Conditions.Clear(set)
-  set.conditions = {}
+function Conditions.Remove(set, key)
+  set.conditions[key] = nil
+  Conditions.SetExcept(set, key, false)
 end

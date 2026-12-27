@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 
--- The add-ons a character should have enabled are exactly those in the sets that apply. Dependencies are resolved
+-- The add-ons a character should have enabled are exactly those in the sets that apply, plus this one. Dependencies are resolved
 -- when an add-on is ticked, so a set always lists everything it needs.
 -- `catalog` is { names = { ... }, byName = { [name] = { index, title, group, deps = { ... } } } } of installed
 -- add-ons.

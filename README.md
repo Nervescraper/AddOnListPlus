@@ -18,7 +18,9 @@ Everything happens in the game's own window and looks like it belongs there. No 
 
 ## Features
 
-- **Sets** on the left side of the list. A set can be limited to characters, classes, a faction, professions, guilds or just some of their ranks, a level range or a location such as raids, Mythic+ dungeons or Delves. All sets that apply are combined.
+- **Sets** on the left side of the list. A set can be limited to characters, classes, a faction, professions, guilds or just some of their ranks, a level range or a location such as raids, Mythic+ dungeons or Delves, or to all except the ones you pick. All sets that apply are combined.
+- **Overrides:** switch a set always on or always off for the character you're playing, whatever its conditions say.
+- **Pause anytime:** turn off "Manage" for a character to change its add-ons without touching your sets. Handy for testing.
 - **Reload prompt** after login or a zone change, when your loaded add-ons don't match your sets.
 - **New add-ons** go into your Default set automatically.
 - **Dependencies:** enabling an add-on also enables the add-ons it needs. Its modules stay as you set them; right-click an add-on to switch it together with its modules.
@@ -31,7 +33,7 @@ Everything happens in the game's own window and looks like it belongs there. No 
 
 1. Open the AddOn List from the game menu or with `/alp`.
 2. Start with the add-ons this character uses, or from scratch.
-3. Click **New set**, tick its add-ons, and right-click it to choose where it applies.
+3. Click **New set**, tick its add-ons, and right-click it to add conditions for when it applies.
    Tip: shift-click an add-on to move it into the selected set and out of all others. That makes it easy to split up your list later.
 
 ## Commands
@@ -39,15 +41,16 @@ Everything happens in the game's own window and looks like it belongs there. No 
 - `/alp` opens the AddOn List.
 - `/alp sync` checks your sets right away, instead of waiting for the next login or zone change.
 - `/alp why` lists which sets apply to this character and why the others don't. Handy when an add-on doesn't load and you can't tell why.
-- `/alp on <set>` and `/alp off <set>` switch a set on or off. A switched-off set never applies.
-- `/alp toggle <set>` switches a set on if it's off, and off if it's on.
+- `/alp all on <set>` and `/alp all off <set>` switch a set for all characters.
+- `/alp char on <set>` and `/alp char off <set>` switch a set always on or always off for the character you're playing. `/alp char reset <set>` goes back to the setting for all characters.
+- List several steps, as in `/alp char on,reset <set>`, and each use takes the next one.
 
 ## Switching sets on and off
 
-Need some add-ons only now and then, like for streaming? Put them in a set and switch it with a macro:
+Need some add-ons only now and then, like for streaming? Put them in a set, switch it off for all characters, and use a macro to switch it on and off for the one you're playing:
 
 ```
-/alp toggle Streaming
+/alp char on,reset Streaming
 /reload
 ```
 

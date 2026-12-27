@@ -24,6 +24,8 @@ ns.DEFAULTS = {
   characters = {},
   -- Club id -> { name, ranks, emblem } of every guild a character logged in with, ranks highest first, as last seen.
   guilds = {},
+  -- "Name-Realm" -> true for every character whose add-ons the sets leave alone.
+  unmanaged = {},
 }
 
 -- Shared state for this session.
@@ -34,8 +36,8 @@ ns.runtime = {
   running = nil,
   -- Id of the set the AddOn List's checkboxes edit.
   selectedSetId = nil,
-  -- "Not until reload" on the prompt.
-  silenced = false,
+  -- Changes answered with "Later" (Sync.Key -> true), not asked about again until the next reload.
+  declined = {},
   -- A check was skipped during combat.
   pending = false,
   loadingScreen = false,
@@ -73,6 +75,13 @@ function ns.Print(message)
   if DEFAULT_CHAT_FRAME then
     DEFAULT_CHAT_FRAME:AddMessage("|cffffd200" .. ns.L["AddOn List+"] .. "|r: " .. message)
   end
+end
+
+-- `text` in the class's color; unchanged for a class the client doesn't know.
+function ns.ClassColored(classFile, text)
+  local color = (C_ClassColor and C_ClassColor.GetClassColor(classFile))
+    or (RAID_CLASS_COLORS and RAID_CLASS_COLORS[classFile])
+  return color and color:WrapTextInColorCode(text) or text
 end
 
 -- Sorted keys of a name -> true table.

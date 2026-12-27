@@ -21,6 +21,71 @@ describe("Conditions", function()
     assert.are.same({ "off" }, failed)
   end)
 
+  it("follows the character's override whatever the conditions and the shared switch say", function()
+    set.disabled = true
+    Conditions.Toggle(set, "class", "MAGE")
+    ns.Sets.SetOverride(set, addon.ctx.character, "on")
+    assert.are.same({ true, {} }, { Conditions.Matches(set, addon.ctx) })
+    local other = setmetatable({ character = "Other-Dalaran" }, { __index = addon.ctx })
+    assert.is_false((Conditions.Matches(set, other)))
+
+    set.disabled = nil
+    Conditions.Remove(set, "class")
+    ns.Sets.SetOverride(set, addon.ctx.character, "off")
+    assert.are.same({ false, { "override" } }, { Conditions.Matches(set, addon.ctx) })
+    assert.is_true((Conditions.Matches(set, other)))
+  end)
+
+  it("turns a condition around to all except the ticked values", function()
+    Conditions.Toggle(set, "class", "MAGE")
+    Conditions.Toggle(set, "class", "PRIEST")
+    Conditions.SetExcept(set, "class", true)
+    assert.is_true((Conditions.Matches(set, addon.ctx)))
+    Conditions.Toggle(set, "class", "DRUID")
+    assert.are.same({ false, { "class" } }, { Conditions.Matches(set, addon.ctx) })
+  end)
+
+  it("excludes characters in any of the ticked professions, guilds or locations", function()
+    local ctx = setmetatable({
+      guild = "A",
+      guildRank = "Member",
+      professions = { [185] = true, [202] = true },
+      instance = "party",
+      mythic = true,
+    }, { __index = addon.ctx })
+    for key, values in pairs({
+      profession = { [202] = true },
+      guild = { A = { Member = true } },
+      instance = { party = true },
+    }) do
+      local excluding = { addons = {}, conditions = { [key] = values }, except = { [key] = true } }
+      assert.are.same({ false, { key } }, { Conditions.Matches(excluding, ctx) })
+    end
+    local others = {
+      addons = {},
+      conditions = {
+        profession = { [171] = true },
+        guild = { A = { Officer = true }, B = true },
+        instance = { raid = true },
+      },
+      except = { profession = true, guild = true, instance = true },
+    }
+    assert.is_true((Conditions.Matches(others, ctx)))
+  end)
+
+  it("ignores a turned-around condition with nothing ticked", function()
+    Conditions.SetExcept(set, "class", true)
+    assert.is_true((Conditions.Matches(set, addon.ctx)))
+  end)
+
+  it("removes a condition together with its direction", function()
+    Conditions.Toggle(set, "class", "MAGE")
+    Conditions.SetExcept(set, "class", true)
+    Conditions.Remove(set, "class")
+    assert.is_true(Conditions.IsEmpty(set))
+    assert.is_false(Conditions.IsExcept(set, "class"))
+  end)
+
   it("needs every used condition type to match", function()
     Conditions.Toggle(set, "instance", "raid")
     Conditions.SetLevelBound(set, "min", "max")
@@ -225,6 +290,12 @@ describe("Resolver", function()
     assert.are.same({ db.sets[1] }, reasons.Bagnon.sets)
   end)
 
+  it("wants only itself when no set applies", function()
+    db.sets[1].addons = { Bagnon = true }
+    ns.Sets.SetOverride(db.sets[1], addon.ctx.character, "off")
+    assert.are.same({ AddOnListPlus = true }, (ns.Resolver.Target(db, addon.ctx, catalog, "AddOnListPlus")))
+  end)
+
   it("ticks required add-ons along with an add-on, but not the add-ons that require it", function()
     assert.are.same({ "Bagnon", "BagBrother" }, ns.Resolver.Related(catalog, "Bagnon"))
     assert.are.same({ "DBM-Core" }, ns.Resolver.Related(catalog, "DBM-Core"))
@@ -281,10 +352,17 @@ describe("Sync", function()
     assert.is_true(ns.Sync.IsEmpty(ns.Sync.Diff(catalog, { A = true }, { A = true })))
   end)
 
+  it("tells changes apart by what they enable and disable", function()
+    local key = ns.Sync.Key({ enable = { "A" }, disable = { "b" } })
+    assert.are.equal(key, ns.Sync.Key({ enable = { "A" }, disable = { "b" } }))
+    assert.are_not.equal(key, ns.Sync.Key({ enable = { "b" }, disable = { "A" } }))
+    assert.are_not.equal(key, ns.Sync.Key({ enable = { "A", "b" }, disable = {} }))
+  end)
+
   it("reports only when asked to and nothing is in the way", function()
-    local state = { mode = "ask", silenced = false, inCombat = false, listShown = false }
+    local state = { mode = "ask", declined = false, inCombat = false, listShown = false }
     assert.is_true(ns.Sync.ShouldReport(state))
-    for key, value in pairs({ mode = "ignore", silenced = true, inCombat = true, listShown = true }) do
+    for key, value in pairs({ mode = "ignore", declined = true, inCombat = true, listShown = true }) do
       local blocked = setmetatable({ [key] = value }, { __index = state })
       assert.is_false(ns.Sync.ShouldReport(blocked))
     end

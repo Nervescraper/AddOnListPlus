@@ -75,6 +75,12 @@ function Game.CharacterName()
   return name
 end
 
+-- The player's name in its class color, for texts about this character.
+function Game.PlayerLabel()
+  local _, class = UnitClass("player")
+  return ns.ClassColored(class, (UnitName("player")))
+end
+
 -- The name version 1 saved for this character on WoW Forever ("Name-"), when it differs from the current one.
 function Game.LegacyCharacterName()
   local legacy = UnitName("player") .. "-" .. (GetRealmName() or "")

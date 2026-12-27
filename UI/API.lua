@@ -72,7 +72,7 @@ function AddOnListPlus.GetSets()
   return list
 end
 
--- The sets whose conditions match this character right now.
+-- The sets that apply to this character right now.
 function AddOnListPlus.GetActiveSets()
   local list = {}
   for index, set in ipairs(ns.Resolver.ActiveSets(ns.db, ns.Game.Context())) do
@@ -91,7 +91,30 @@ function AddOnListPlus.Check()
   ns.Events.Check(true)
 end
 
--- Switches a set on or off; a switched-off set never applies. Returns true.
+-- Whether a set applies to this character right now.
+function AddOnListPlus.IsSetActive(set)
+  local found, problem = findSet(set)
+  if not found then
+    return nil, problem
+  end
+  return (ns.Conditions.Matches(found, ns.Game.Context()))
+end
+
+-- Overrides a set for this character: true is always on, false always off, nil follows the shared setting again.
+-- Returns true.
+function AddOnListPlus.SetOverride(set, enabled)
+  return edit(function()
+    local found, problem = findSet(set)
+    if not found then
+      return nil, problem
+    end
+    local override = enabled and "on" or enabled == false and "off" or nil
+    ns.Sets.SetOverride(found, ns.Game.CharacterName(), override)
+    return true
+  end)
+end
+
+-- Switches a set on or off for all characters; one with an override keeps it. Returns true.
 function AddOnListPlus.SetEnabled(set, enabled)
   return edit(function()
     local found, problem = findSet(set)
@@ -111,7 +134,7 @@ function AddOnListPlus.DisableSet(set)
   return AddOnListPlus.SetEnabled(set, false)
 end
 
--- Switches a set on if it's off and off if it's on. Returns whether it's on now.
+-- Switches a set on if it's off and off if it's on, for all characters. Returns whether it's on now.
 function AddOnListPlus.ToggleSet(set)
   local found, problem = findSet(set)
   if not found then

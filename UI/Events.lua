@@ -8,14 +8,17 @@ ns.Events = Events
 
 local runtime = ns.runtime
 
--- What the sets want right now, with reasons; nil when no set applies to this character, whose add-ons then stay as
--- they are.
+-- Whether the sets decide this character's add-ons: there are sets, and this character is managed.
+function Events.UsesSets()
+  return ns.Sets.IsSetUp(ns.db) and ns.Sets.IsManaged(ns.db, ns.Game.CharacterName())
+end
+
+-- What the sets want right now, with reasons; nil when they don't decide this character's add-ons.
 function Events.Target()
-  local ctx = ns.Game.Context()
-  if #ns.Resolver.ActiveSets(ns.db, ctx) == 0 then
+  if not Events.UsesSets() then
     return nil
   end
-  return ns.Resolver.Target(ns.db, ctx, runtime.catalog, ADDON_NAME)
+  return ns.Resolver.Target(ns.db, ns.Game.Context(), runtime.catalog, ADDON_NAME)
 end
 
 -- Changes needed to make the running add-ons match the sets.
@@ -27,7 +30,7 @@ function Events.PendingChanges()
   return ns.Sync.Diff(runtime.catalog, target, runtime.running)
 end
 
--- Applies the sets to this character's enabled add-ons, if any set applies.
+-- Applies the sets to this character's enabled add-ons, if they decide them.
 function Events.Apply()
   local target = Events.Target()
   if target then
@@ -35,9 +38,23 @@ function Events.Apply()
   end
 end
 
-function Events.Silence()
-  runtime.silenced = true
-  ns.Print(L["no more prompts until your next reload."])
+-- Hands this character's add-ons to the sets, or leaves them as they are from now on.
+function Events.SetManaged(managed)
+  ns.Sets.SetManaged(ns.db, ns.Game.CharacterName(), managed)
+  ns.AddonListUI.ApplyEdits()
+end
+
+-- "Don't manage" on the prompt: the add-ons that are running stay, whatever was already applied for the next reload.
+function Events.StopManaging()
+  ns.Game.Apply(runtime.catalog, runtime.running)
+  C_AddOns.SaveAddOns()
+  -- Closing the AddOn List without Okay drops the switch there, but never this choice.
+  if runtime.snapshot then
+    ns.Sets.SetManaged(runtime.snapshot, ns.Game.CharacterName(), false)
+  end
+  Events.SetManaged(false)
+  ns.Prompt.Hide()
+  ns.Print(string.format(L["%s is no longer managed. Turn it back on in the AddOn List (/alp)."], (UnitName("player"))))
 end
 
 function Events.ApplyAndReload()
@@ -49,6 +66,7 @@ end
 -- First setup: the first set takes `chosen` (name -> true) and is applied to this character.
 function Events.Setup(chosen)
   ns.Sets.Seed(ns.db, runtime.catalog.names, chosen)
+  ns.Sets.SetManaged(ns.db, ns.Game.CharacterName(), true)
   -- Closing the AddOn List without Okay drops set edits, but never the setup.
   if runtime.snapshot then
     runtime.snapshot = ns.Sets.Snapshot(ns.db)
@@ -76,6 +94,13 @@ function Events.Check(explicit)
     end
     return
   end
+  if not Events.UsesSets() then
+    ns.Prompt.Hide()
+    if explicit then
+      ns.Print(string.format(L["%s isn't managed. Turn it on in the AddOn List (/alp)."], (UnitName("player"))))
+    end
+    return
+  end
   local changes = Events.PendingChanges()
   if ns.Sync.IsEmpty(changes) then
     ns.Prompt.Hide()
@@ -89,7 +114,7 @@ function Events.Check(explicit)
   end
   local state = {
     mode = explicit and "ask" or ns.db.settings.syncMode,
-    silenced = runtime.silenced and not explicit,
+    declined = runtime.declined[ns.Sync.Key(changes)] and not explicit,
     inCombat = InCombatLockdown(),
     listShown = AddonList and AddonList:IsShown(),
   }
@@ -105,7 +130,7 @@ function Events.Check(explicit)
       ns.Print(L["your add-ons don't match your sets. /alp sync to reload."] .. "\n" .. summary)
     end
   else
-    ns.Prompt.Show(changes)
+    ns.Prompt.Show(changes, #ns.Resolver.ActiveSets(ns.db, ns.Game.Context()) == 0)
   end
 end
 
@@ -162,7 +187,16 @@ function handlers.PLAYER_LOGIN()
   onLogin()
 end
 
-handlers.PLAYER_ENTERING_WORLD = Events.ScheduleCheck
+-- A macro that switched a set the old way may have reloaded right after; say again how it works now.
+function handlers.PLAYER_ENTERING_WORLD(isInitialLogin, isReloadingUi)
+  if isReloadingUi and ns.db.oldCommandHint then
+    ns.Print(ns.db.oldCommandHint)
+  end
+  if isInitialLogin or isReloadingUi then
+    ns.db.oldCommandHint = nil
+  end
+  Events.ScheduleCheck()
+end
 handlers.ZONE_CHANGED_NEW_AREA = Events.ScheduleCheck
 handlers.PLAYER_LEVEL_UP = Events.ScheduleCheck
 

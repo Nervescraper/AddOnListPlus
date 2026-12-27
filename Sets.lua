@@ -1,6 +1,7 @@
 local ADDON_NAME, ns = ...
 
--- Saved add-on sets: { id, name, addons = { [name] = true }, conditions = { [type] = { [value] = true } }, autoAddNew }.
+-- Saved add-on sets: { id, name, addons = { [name] = true }, conditions = { [type] = { [value] = true } }, autoAddNew,
+-- disabled, except = { [type] = true }, overrides = { [character] = "on" or "off" } }.
 local Sets = {}
 ns.Sets = Sets
 
@@ -93,6 +94,26 @@ function Sets.SetAddOn(set, addon, included)
   set.addons[addon] = included and true or nil
 end
 
+-- Makes the set always apply to a character ("on"), never ("off"), or follow the shared setting again (nil).
+function Sets.SetOverride(set, character, override)
+  local overrides = set.overrides or {}
+  overrides[character] = override
+  set.overrides = next(overrides) and overrides or nil
+end
+
+function Sets.Override(set, character)
+  return set.overrides and set.overrides[character]
+end
+
+-- Whether the sets decide this character's add-ons.
+function Sets.IsManaged(db, character)
+  return not db.unmanaged[character]
+end
+
+function Sets.SetManaged(db, character, managed)
+  db.unmanaged[character] = not managed or nil
+end
+
 -- Adds `add` (names) to `set` and removes `remove` (names) from every other set: moves add-ons to one set.
 function Sets.Move(db, set, add, remove)
   for _, name in ipairs(add) do
@@ -150,17 +171,26 @@ function Sets.AddNew(db, installed)
   return added
 end
 
--- Renames a character in the saved characters and in every set's character conditions.
+-- Renames a character in the saved characters and in every set's character conditions and overrides.
 function Sets.RenameCharacter(db, old, new)
   if db.characters[old] then
     db.characters[new] = db.characters[new] or db.characters[old]
     db.characters[old] = nil
+  end
+  if db.unmanaged[old] then
+    db.unmanaged[old] = nil
+    db.unmanaged[new] = true
   end
   for _, set in ipairs(db.sets) do
     local characters = set.conditions.character
     if characters and characters[old] then
       characters[old] = nil
       characters[new] = true
+    end
+    local override = Sets.Override(set, old)
+    if override then
+      Sets.SetOverride(set, old, nil)
+      Sets.SetOverride(set, new, override)
     end
   end
 end
@@ -178,10 +208,11 @@ end
 
 -- A copy of all sets, so edits made while the AddOn List is open can be dropped on Cancel.
 function Sets.Snapshot(db)
-  return { sets = copy(db.sets), nextSetId = db.nextSetId }
+  return { sets = copy(db.sets), nextSetId = db.nextSetId, unmanaged = copy(db.unmanaged) }
 end
 
 function Sets.Restore(db, snapshot)
   db.sets = copy(snapshot.sets)
   db.nextSetId = snapshot.nextSetId
+  db.unmanaged = copy(snapshot.unmanaged)
 end
