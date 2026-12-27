@@ -88,7 +88,7 @@ describe("Game", function()
           return unpack(installed[index].deps or {})
         end,
         GetAddOnEnableState = function(name)
-          return find(name).enabled and 2 or 0
+          return (installed[name] or find(name)).enabled and 2 or 0
         end,
         EnableAddOn = function(name, character)
           calls[#calls + 1] = { "enable", name, character }
@@ -108,6 +108,10 @@ describe("Game", function()
 
   it("lists the add-ons this character has enabled", function()
     assert.are.same({ Bagnon = true }, ns.Game.Enabled(ns.Game.Catalog()))
+  end)
+
+  it("tells for each row of the game's list whether it is enabled, Blizzard's own included", function()
+    assert.are.same({ true, false, false, true }, ns.Game.EnabledByIndex())
   end)
 
   it("changes only the add-ons that differ from the target, for this character", function()

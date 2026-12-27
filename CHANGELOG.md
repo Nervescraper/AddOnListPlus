@@ -5,6 +5,7 @@
 - **[New]** Override a set for the character you're playing: always on or always off. Suggested by hadevyserion on CurseForge.
 - **[New]** Conditions can be turned around to "All except these". Suggested by nemesis6151 on CurseForge.
 - **[New]** Untick "Manage" to pause your sets for a character, for example to test add-ons.
+- **[New]** Show only the enabled or only the disabled add-ons, with a new dropdown next to the grouping. Suggested by Nervescraper ([#5](https://github.com/whytspace/AddOnListPlus/pull/5)).
 - **[Change]** `/alp on`, `/alp off` and `/alp toggle` are now `/alp all` for all characters and `/alp char` for the one you're playing. Macros need to be updated: `/alp toggle Streaming` becomes `/alp all on,off Streaming`.
 - **[Change]** When no set applies to a character, only AddOn List+ loads. Before, its add-ons stayed as they were.
 

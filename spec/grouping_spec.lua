@@ -63,4 +63,62 @@ describe("Grouping", function()
     end)
     assert.are.same({ "BigWigs" }, names(sections[1]))
   end)
+
+  describe("Prune", function()
+    -- A stand-in for the game's tree node.
+    local function node(name, children)
+      return {
+        nodes = children or {},
+        GetNodes = function(self)
+          return self.nodes
+        end,
+        GetData = function()
+          return name
+        end,
+        Remove = function(self, child)
+          for index, other in ipairs(self.nodes) do
+            if other == child then
+              return table.remove(self.nodes, index)
+            end
+          end
+        end,
+      }
+    end
+
+    local function outline(parent)
+      local list = {}
+      for index, child in ipairs(parent.nodes) do
+        list[index] = { child:GetData(), outline(child) }
+      end
+      return list
+    end
+
+    local function pruned(kept)
+      local root = node("root", {
+        node("Bosses", { node("BigWigs", { node("Core"), node("Options"), node("Plugins") }) }),
+        node("Chat", { node("WIM"), node("Prat") }),
+        node("Bagnon"),
+      })
+      ns.Grouping.Prune(root, function(name)
+        return kept[name] == true
+      end)
+      return outline(root)
+    end
+
+    it("keeps what matches and drops emptied categories", function()
+      assert.are.same({ { "Chat", { { "Prat", {} } } }, { "Bagnon", {} } }, pruned({ Prat = true, Bagnon = true }))
+    end)
+
+    it("keeps a parent for a child that matches", function()
+      assert.are.same({ { "Bosses", { { "BigWigs", { { "Options", {} } } } } } }, pruned({ Options = true }))
+    end)
+
+    it("keeps a matching parent without its children", function()
+      assert.are.same({ { "Bosses", { { "BigWigs", {} } } } }, pruned({ BigWigs = true }))
+    end)
+
+    it("empties the tree when nothing matches", function()
+      assert.are.same({}, pruned({}))
+    end)
+  end)
 end)

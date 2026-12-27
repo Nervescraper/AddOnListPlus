@@ -53,6 +53,9 @@ function AddonListUI.Refresh()
   if AddonList and AddonList.Dropdown then
     AddonList.Dropdown:SetShown(not ns.Sets.IsSetUp(ns.db))
   end
+  if AddonListUI.ShowDropdown then
+    AddonListUI.ShowDropdown:SetShown(ns.Sets.IsSetUp(ns.db))
+  end
   if AddonList then
     AddonListUI.LayoutFooter()
   end
@@ -285,12 +288,34 @@ local function groupBy()
   return mode
 end
 
--- Replaces Blizzard's tree with one grouped by set or not grouped; "category" keeps Blizzard's.
-local function regroup()
-  local mode = groupBy()
-  if mode == "category" or not AddonList:IsShown() then
-    return
-  end
+local SHOW_LABELS = {
+  all = "All add-ons",
+  enabled = "Enabled only",
+  disabled = "Disabled only",
+}
+
+-- Which add-ons the list shows, one of ns.Grouping.SHOWN; back to all when the list closes.
+local show = "all"
+-- What was enabled when the filter or the grouping was last picked, so rows stay while their checkboxes change.
+local enabledByIndex = {}
+
+local function keepsRow(data)
+  return data.addonIndex ~= nil and enabledByIndex[data.addonIndex] == (show == "enabled")
+end
+
+-- Redraws the list after picking a filter or a grouping.
+local function updateRows()
+  enabledByIndex = ns.Game.EnabledByIndex()
+  AddonList_Update()
+end
+
+function AddonListUI.SetShow(value)
+  show = value
+  updateRows()
+end
+
+-- A tree of the add-ons grouped by set or not grouped.
+local function buildTree(mode)
   local filter = AddonList.SearchBox:GetText():lower()
   local catalog = runtime.catalog
   local entries = {}
@@ -318,7 +343,24 @@ local function regroup()
       end
     end
   end
-  AddonList.ScrollBox:SetDataProvider(provider, ScrollBoxConstants.RetainScrollPosition)
+  return provider
+end
+
+-- Replaces Blizzard's tree when grouped by set or not grouped; "category" keeps it. Then drops the rows the filter
+-- hides.
+local function regroup()
+  if not AddonList:IsShown() then
+    return
+  end
+  local mode = groupBy()
+  local provider = mode == "category" and AddonList.ScrollBox:GetDataProvider() or buildTree(mode)
+  if show ~= "all" then
+    ns.Grouping.Prune(provider:GetRootNode(), keepsRow)
+    provider:Invalidate()
+  end
+  if mode ~= "category" then
+    AddonList.ScrollBox:SetDataProvider(provider, ScrollBoxConstants.RetainScrollPosition)
+  end
 end
 
 local function createGroupDropdown()
@@ -332,7 +374,7 @@ local function createGroupDropdown()
         return groupBy() == mode
       end, function()
         ns.db.settings.groupBy = mode
-        AddonList_Update()
+        updateRows()
       end)
       if mode == "set" then
         -- No sets before setup.
@@ -340,6 +382,22 @@ local function createGroupDropdown()
           return ns.Sets.IsSetUp(ns.db)
         end)
       end
+    end
+  end)
+  return dropdown
+end
+
+local function createShowDropdown(groupDropdown)
+  local dropdown = CreateFrame("DropdownButton", nil, AddonList, "WowStyle1DropdownTemplate")
+  dropdown:SetWidth(130)
+  dropdown:SetPoint("RIGHT", groupDropdown, "LEFT", -6, 0)
+  dropdown:SetupMenu(function(_, root)
+    for _, value in ipairs(ns.Grouping.SHOWN) do
+      root:CreateRadio(L[SHOW_LABELS[value]], function()
+        return show == value
+      end, function()
+        AddonListUI.SetShow(value)
+      end)
     end
   end)
   return dropdown
@@ -454,8 +512,8 @@ local function brandFrame()
   settings:SetFrameLevel(AddonList.CloseButton:GetFrameLevel())
 end
 
--- Search on the left, then Group by and the character dropdown (before setup only); "Load out of date AddOns" moves
--- to the footer and the settings.
+-- Search on the left, then the filter (the character dropdown before setup) and Group by; "Load out of date
+-- AddOns" moves to the footer and the settings.
 -- Blizzard's "AddOn Usage" block becomes one small line of totals at the left of the header row, level with the
 -- search box; the block itself collapses so the list starts right below the header.
 local SUMMARY_HEIGHT = 1
@@ -514,6 +572,7 @@ local function layoutControls()
   end
 
   local groupDropdown = createGroupDropdown()
+  AddonListUI.ShowDropdown = createShowDropdown(groupDropdown)
   if AddonList.Dropdown then
     AddonList.Dropdown:ClearAllPoints()
     AddonList.Dropdown:SetPoint("RIGHT", groupDropdown, "LEFT", -6, 0)
@@ -563,6 +622,8 @@ function AddonListUI.Setup()
     end
     runtime.snapshot = nil
     runtime.saving = false
+    show = "all"
+    AddonListUI.ShowDropdown:GenerateMenu()
   end)
 
   -- This add-on stays on, so there is a way back.

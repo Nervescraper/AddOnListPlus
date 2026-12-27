@@ -2,9 +2,9 @@ local ADDON_NAME, ns = ...
 
 local L = ns.L
 
--- Maintainer tool behind /alp test: clicks through the set menu, the Manage checkbox and the reload window in the
--- running game with example sets, prints what passed, then restores the player's sets and add-ons. The packager strips
--- it from releases.
+-- Maintainer tool behind /alp test: clicks through the set menu, the Manage checkbox, the filter and the reload window
+-- in the running game with example sets, prints what passed, then restores the player's sets and add-ons. The packager
+-- strips it from releases.
 local SelfTest = {}
 ns.SelfTest = SelfTest
 
@@ -264,6 +264,54 @@ TESTS[#TESTS + 1] = {
   end,
 }
 
+-- Whether each row left in the list is as `enabled` says or has such a row below it, and how many rows there are.
+local function rowsMatch(enabled)
+  local rows, matching = 0, true
+  local function visit(node)
+    local index = node:GetData().addonIndex
+    local matches = index ~= nil and ns.Game.IsEnabled(index) == enabled
+    for _, child in ipairs(node:GetNodes()) do
+      matches = visit(child) or matches
+    end
+    rows = rows + (index and 1 or 0)
+    matching = matching and matches
+    return matches
+  end
+  for _, node in ipairs(AddonList.ScrollBox:GetDataProvider():GetChildrenNodes()) do
+    visit(node)
+  end
+  return matching, rows
+end
+
+TESTS[#TESTS + 1] = {
+  "Filter",
+  function()
+    ShowUIPanel(AddonList)
+    local all
+    for _, mode in ipairs(ns.Grouping.MODES) do
+      ns.db.settings.groupBy = mode
+      ns.AddonListUI.SetShow("all")
+      wait()
+      all = select(2, rowsMatch(true))
+      ns.AddonListUI.SetShow("enabled")
+      wait()
+      local matching, rows = rowsMatch(true)
+      check("enabled only, grouping " .. mode, matching and rows > 0 and rows <= all, rows .. " of " .. all)
+      ns.AddonListUI.SetShow("disabled")
+      wait()
+      check("disabled only, grouping " .. mode, (rowsMatch(false)))
+    end
+    check(
+      "the filter doesn't cover the search box",
+      AddonList.SearchBox:GetRight() < ns.AddonListUI.ShowDropdown:GetLeft()
+    )
+    closeList()
+    ShowUIPanel(AddonList)
+    wait()
+    check("reopening shows all add-ons", select(2, rowsMatch(true)) == all)
+  end,
+}
+
 TESTS[#TESTS + 1] = {
   "Reload window",
   function()
@@ -324,7 +372,7 @@ TESTS[#TESTS + 1] = { "German texts", testTexts("deDE") }
 local function restore()
   local db = ns.db
   db.sets, db.nextSetId, db.unmanaged = saved.sets, saved.nextSetId, saved.unmanaged
-  db.settings.syncMode = saved.syncMode
+  db.settings.syncMode, db.settings.groupBy = saved.syncMode, saved.groupBy
   runtime.declined = saved.declined
   -- Otherwise closing the AddOn List would bring the example sets back.
   runtime.snapshot = nil
@@ -403,6 +451,7 @@ function SelfTest:Run()
     nextSetId = db.nextSetId,
     unmanaged = db.unmanaged,
     syncMode = db.settings.syncMode,
+    groupBy = db.settings.groupBy,
     declined = runtime.declined,
     locale = ns.locale,
     enabled = ns.Game.Enabled(runtime.catalog),

@@ -26,6 +26,7 @@ Everything happens in the game's own window and looks like it belongs there. No 
 - **Dependencies:** enabling an add-on also enables the add-ons it needs. Its modules stay as you set them; right-click an add-on to switch it together with its modules.
 - **CPU usage** for each loaded add-on, with a small graph of the last minute.
 - **Grouping** by category, by set, or as one alphabetical list.
+- **Filter** for only the enabled or only the disabled add-ons.
 
 ![The AddOn List grouped by set](docs/images/by-set.png)
 

@@ -7,6 +7,8 @@ local Grouping = {}
 ns.Grouping = Grouping
 
 Grouping.MODES = { "category", "set", "none" }
+-- Which add-ons the list shows.
+Grouping.SHOWN = { "all", "enabled", "disabled" }
 
 local function sortKey(entry)
   return (entry.title or entry.name):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower()
@@ -83,4 +85,17 @@ function Grouping.Build(mode, db, entries, matches, unsetTitle)
     sections[#sections + 1] = { title = unsetTitle, items = items(rest) }
   end
   return sections
+end
+
+-- Removes the nodes below `parent` that `keeps(data)` turns down, except those with a remaining node below them.
+-- Works on the game's tree nodes; the caller invalidates their data provider afterwards.
+function Grouping.Prune(parent, keeps)
+  local nodes = parent:GetNodes()
+  for index = #nodes, 1, -1 do
+    local node = nodes[index]
+    Grouping.Prune(node, keeps)
+    if #node:GetNodes() == 0 and not keeps(node:GetData()) then
+      parent:Remove(node, true)
+    end
+  end
 end

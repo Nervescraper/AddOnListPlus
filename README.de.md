@@ -26,6 +26,7 @@ Alles passiert direkt im Fenster des Spiels und fügt sich dort ein, als wäre e
 - **Abhängigkeiten:** Aktivierst du ein Addon, kommen die Addons, die es braucht, gleich mit. Seine Module bleiben, wie du sie eingestellt hast; per Rechtsklick auf das Addon schaltest du es samt Modulen.
 - **CPU-Last** für jedes geladene Addon, samt kleinem Verlauf der letzten Minute.
 - **Gruppierung** nach Kategorie, nach Set oder einfach alphabetisch.
+- **Filter** für nur aktivierte oder nur deaktivierte Addons.
 
 ![Die AddOn-Liste nach Sets gruppiert](docs/images/by-set.png)
 
