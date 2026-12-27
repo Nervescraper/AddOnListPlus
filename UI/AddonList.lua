@@ -38,6 +38,8 @@ end
 
 function AddonListUI.Select(id)
   runtime.selectedSetId = id
+  -- The ticked add-ons come first by the selected set.
+  AddonListUI.Snapshot()
   AddonListUI.Refresh()
 end
 
@@ -55,6 +57,7 @@ function AddonListUI.Refresh()
   end
   if AddonListUI.ShowDropdown then
     AddonListUI.ShowDropdown:SetShown(ns.Sets.IsSetUp(ns.db))
+    AddonListUI.TickedFirst:SetShown(ns.Sets.IsSetUp(ns.db))
   end
   if AddonList then
     AddonListUI.LayoutFooter()
@@ -296,16 +299,42 @@ local SHOW_LABELS = {
 
 -- Which add-ons the list shows, one of ns.Grouping.SHOWN; back to all when the list closes.
 local show = "all"
+-- Whether the ticked add-ons come first, under a heading of their own; back to off when the list closes.
+local enabledFirst = false
 -- What was enabled when the filter or the grouping was last picked, so rows stay while their checkboxes change.
 local enabledByIndex = {}
+-- The add-ons whose checkbox was ticked at that moment (in the selected set, or enabled where sets don't decide), for
+-- the same reason, and the headings they and the others go under while "Enabled first" is on.
+local tickedByIndex = {}
+local tickedTitle, untickedTitle
 
 local function keepsRow(data)
   return data.addonIndex ~= nil and enabledByIndex[data.addonIndex] == (show == "enabled")
 end
 
+-- Notes what the filters and "Enabled first" go by: taken when the list opens and when a filter, a grouping or a
+-- set is picked.
+function AddonListUI.Snapshot()
+  local byName = runtime.catalog.byName
+  enabledByIndex = ns.Game.EnabledByIndex()
+  local set = ns.Events.UsesSets() and AddonListUI.SelectedSet()
+  if set then
+    tickedByIndex = {}
+    for name in pairs(set.addons) do
+      if byName[name] then
+        tickedByIndex[byName[name].index] = true
+      end
+    end
+    tickedTitle, untickedTitle = string.format(L["In %s"], set.name), string.format(L["Not in %s"], set.name)
+  else
+    tickedByIndex = enabledByIndex
+    tickedTitle, untickedTitle = L["Enabled"], L["Disabled"]
+  end
+end
+
 -- Redraws the list after picking a filter or a grouping.
 local function updateRows()
-  enabledByIndex = ns.Game.EnabledByIndex()
+  AddonListUI.Snapshot()
   AddonList_Update()
 end
 
@@ -346,19 +375,44 @@ local function buildTree(mode)
   return provider
 end
 
+-- With "Enabled first", the tree comes twice below two headings: first its ticked add-ons, then the others.
+local function tickedFirst(tree)
+  local function ticked(data)
+    return data.addonIndex ~= nil and tickedByIndex[data.addonIndex] == true
+  end
+  local provider = CreateTreeDataProvider()
+  ns.Grouping.Split(tree:GetRootNode(), provider:GetRootNode(), {
+    { data = { category = tickedTitle }, keeps = ticked },
+    {
+      data = { category = untickedTitle },
+      keeps = function(data)
+        return data.addonIndex ~= nil and not ticked(data)
+      end,
+    },
+  })
+  for _, node in ipairs(provider:GetRootNode():GetNodes()) do
+    node:SetCollapsed(g_addonCategoriesCollapsed and g_addonCategoriesCollapsed[node:GetData().category])
+  end
+  return provider
+end
+
 -- Replaces Blizzard's tree when grouped by set or not grouped; "category" keeps it. Then drops the rows the filter
--- hides.
+-- hides and, with "Enabled first", puts the ticked add-ons before the others.
 local function regroup()
   if not AddonList:IsShown() then
     return
   end
   local mode = groupBy()
+  local split = enabledFirst and ns.Sets.IsSetUp(ns.db)
   local provider = mode == "category" and AddonList.ScrollBox:GetDataProvider() or buildTree(mode)
   if show ~= "all" then
     ns.Grouping.Prune(provider:GetRootNode(), keepsRow)
     provider:Invalidate()
   end
-  if mode ~= "category" then
+  if split then
+    provider = tickedFirst(provider)
+  end
+  if split or mode ~= "category" then
     AddonList.ScrollBox:SetDataProvider(provider, ScrollBoxConstants.RetainScrollPosition)
   end
 end
@@ -401,6 +455,25 @@ local function createShowDropdown(groupDropdown)
     end
   end)
   return dropdown
+end
+
+-- "Enabled first", a checkbox in the footer left of Okay.
+local function createTickedFirst()
+  local check = CreateFrame("CheckButton", nil, AddonList, "MinimalCheckboxTemplate")
+  check:SetSize(24, 24)
+  check.Label = check:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  check.Label:SetText(L["Enabled first"])
+  check.Label:SetPoint("RIGHT", AddonList.OkayButton, "LEFT", -12, 0)
+  check:SetPoint("RIGHT", check.Label, "LEFT", -2, 0)
+  check:SetScript("OnClick", function(self)
+    PlaySound(
+      self:GetChecked() and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_OFF
+    )
+    enabledFirst = self:GetChecked()
+    AddonListUI.Snapshot()
+    AddonList_Update()
+  end)
+  return check
 end
 
 -- The sets panel is the left part of the AddOn List; Blizzard's content moves right by this much while it shows.
@@ -573,6 +646,7 @@ local function layoutControls()
 
   local groupDropdown = createGroupDropdown()
   AddonListUI.ShowDropdown = createShowDropdown(groupDropdown)
+  AddonListUI.TickedFirst = createTickedFirst()
   if AddonList.Dropdown then
     AddonList.Dropdown:ClearAllPoints()
     AddonList.Dropdown:SetPoint("RIGHT", groupDropdown, "LEFT", -6, 0)
@@ -603,6 +677,7 @@ function AddonListUI.Setup()
     runtime.snapshot = ns.Sets.Snapshot(ns.db)
     runtime.saving = false
     runtime.selectedSetId = AddonListUI.FirstSetId()
+    AddonListUI.Snapshot()
     -- Offered only while it blocks an add-on; it stays until the list closes, so a click can be undone.
     AddonList.ForceLoad:SetShown(C_AddOns.IsAddonVersionCheckEnabled() and AddonList_HasOutOfDate())
     -- The graphs start fresh with a first sample each time the list opens.
@@ -624,6 +699,8 @@ function AddonListUI.Setup()
     runtime.saving = false
     show = "all"
     AddonListUI.ShowDropdown:GenerateMenu()
+    enabledFirst = false
+    AddonListUI.TickedFirst:SetChecked(false)
   end)
 
   -- This add-on stays on, so there is a way back.

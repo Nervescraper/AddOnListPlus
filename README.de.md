@@ -27,6 +27,7 @@ Alles passiert direkt im Fenster des Spiels und fügt sich dort ein, als wäre e
 - **CPU-Last** für jedes geladene Addon, samt kleinem Verlauf der letzten Minute.
 - **Gruppierung** nach Kategorie, nach Set oder einfach alphabetisch.
 - **Filter** für nur aktivierte oder nur deaktivierte Addons.
+- **Aktivierte zuerst** zeigt die Addons des gewählten Sets vor den anderen.
 
 ![Das Fenster zum Neuladen mit den Addons, die aktiviert und deaktiviert werden](docs/images/reload.png)
 

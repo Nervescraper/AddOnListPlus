@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[New]** "Enabled first" at the bottom of the AddOn List puts the add-ons of the selected set before the others, each part still grouped as chosen. It goes back to off when the list closes.
+
 ## v7 - 2026-12-27
 
 - **[New]** Override a set for the character you're playing: always on or always off. Suggested by hadevyserion on CurseForge.

@@ -99,3 +99,26 @@ function Grouping.Prune(parent, keeps)
     end
   end
 end
+
+local function copy(source, target)
+  for _, child in ipairs(source:GetNodes()) do
+    local node = target:Insert(child:GetData())
+    if child:IsCollapsed() then
+      node:SetCollapsed(true)
+    end
+    copy(child, node)
+  end
+end
+
+-- Fills `target` with one node per half, { data, keeps }, each holding the tree below `source` pruned to what
+-- `keeps(data)` takes; a half that ends up empty is left out. Works on the game's tree nodes.
+function Grouping.Split(source, target, halves)
+  for _, half in ipairs(halves) do
+    local node = target:Insert(half.data)
+    copy(source, node)
+    Grouping.Prune(node, half.keeps)
+    if #node:GetNodes() == 0 then
+      target:Remove(node, true)
+    end
+  end
+end

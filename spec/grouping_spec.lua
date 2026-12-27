@@ -66,7 +66,8 @@ describe("Grouping", function()
 
   describe("Prune", function()
     -- A stand-in for the game's tree node.
-    local function node(name, children)
+    local node
+    function node(name, children)
       return {
         nodes = children or {},
         GetNodes = function(self)
@@ -74,6 +75,17 @@ describe("Grouping", function()
         end,
         GetData = function()
           return name
+        end,
+        Insert = function(self, data)
+          local child = node(data)
+          table.insert(self.nodes, child)
+          return child
+        end,
+        SetCollapsed = function(self, collapsed)
+          self.collapsed = collapsed
+        end,
+        IsCollapsed = function(self)
+          return self.collapsed
         end,
         Remove = function(self, child)
           for index, other in ipairs(self.nodes) do
@@ -119,6 +131,49 @@ describe("Grouping", function()
 
     it("empties the tree when nothing matches", function()
       assert.are.same({}, pruned({}))
+    end)
+
+    local function split(first)
+      local chat = node("Chat", { node("WIM"), node("Prat") })
+      chat:SetCollapsed(true)
+      local source = node("root", {
+        node("Bosses", { node("BigWigs", { node("Core"), node("Options") }) }),
+        chat,
+        node("Bagnon"),
+      })
+      local target = node("root")
+      ns.Grouping.Split(source, target, {
+        {
+          data = "First",
+          keeps = function(name)
+            return first[name] == true
+          end,
+        },
+        {
+          data = "Rest",
+          keeps = function(name)
+            return first[name] == nil and name ~= "Bosses" and name ~= "Chat"
+          end,
+        },
+      })
+      return target
+    end
+
+    it("splits the tree into two halves that keep its grouping", function()
+      assert.are.same({
+        { "First", { { "Bosses", { { "BigWigs", { { "Core", {} } } } } }, { "Chat", { { "Prat", {} } } } } },
+        {
+          "Rest",
+          { { "Bosses", { { "BigWigs", { { "Options", {} } } } } }, { "Chat", { { "WIM", {} } } }, { "Bagnon", {} } },
+        },
+      }, outline(split({ BigWigs = true, Core = true, Prat = true })))
+    end)
+
+    it("leaves out a half without add-ons and keeps what was collapsed", function()
+      local target = split({})
+      assert.are.equal(1, #target.nodes)
+      assert.are.equal("Rest", target.nodes[1]:GetData())
+      assert.is_true(target.nodes[1].nodes[2]:IsCollapsed())
     end)
   end)
 end)
