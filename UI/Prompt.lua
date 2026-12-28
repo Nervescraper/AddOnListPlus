@@ -2,12 +2,12 @@ local ADDON_NAME, ns = ...
 
 local L = ns.L
 
--- The reload window shown when the loaded add-ons don't match the sets: what will be enabled and disabled, Reload UI,
--- Later, and a quiet way to stop managing this character.
+-- The reload window shown when the loaded add-ons don't match the sets: what will be enabled and disabled, a way to
+-- see them in the AddOn List, Reload UI, Later, and a quiet way to stop managing this character.
 local Prompt = {}
 ns.Prompt = Prompt
 
-local WIDTH, HEIGHT = 420, 320
+local WIDTH, HEIGHT = 520, 320
 local SECTION_GAP = 14
 -- Names in the chat message before "and N more".
 local MAX_NAMES = 8
@@ -106,6 +106,15 @@ local function create()
     ns.Events.ApplyAndReload()
   end)
   frame.Reload = reload
+  local inList = CreateFrame("Button", nil, frame, "SharedButtonSmallTemplate")
+  inList:SetSize(100, 22)
+  inList:SetPoint("RIGHT", reload, "LEFT", 0, 0)
+  inList:SetText(L["Show in list"])
+  inList:SetScript("OnClick", function()
+    Prompt.Hide()
+    ns.AddonListUI.ShowMismatch()
+  end)
+  frame.InList = inList
 
   -- Plain gray text, so nobody clicks it just to get rid of the window.
   local stop = CreateFrame("Button", nil, frame)

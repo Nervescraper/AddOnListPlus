@@ -10,6 +10,11 @@ local runtime = ns.runtime
 
 local LEVEL_NAMES = { "Very low", "Low", "Moderate", "High", "Very high" }
 
+local CHANGE_LABELS = {
+  enable = "Should be enabled",
+  disable = "Should be disabled",
+}
+
 -- With `highlight` (hovering the checkbox), the selected set is green.
 local function setsLine(name, highlight)
   local ctx = ns.Game.Context()
@@ -31,10 +36,15 @@ local function setsLine(name, highlight)
 end
 
 -- The lines this add-on adds, as { text, r, g, b, wrap }.
-local function buildLines(name, highlight)
+local function buildLines(name, highlight, change)
   local lines = { { " ", 1, 1, 1 } }
   local function add(text, r, g, b, wrap)
     lines[#lines + 1] = { text, r, g, b, wrap }
+  end
+  if change == "enable" then
+    add(L[CHANGE_LABELS[change]], 0.1, 1, 0.1)
+  elseif change == "disable" then
+    add(L[CHANGE_LABELS[change]], 1, 0.1, 0.1)
   end
   if highlight then
     -- Gold, like a heading: hovering the checkbox is about the sets.
@@ -75,9 +85,10 @@ local function onUpdate(owner)
     return
   end
   local highlight = runtime.tooltipFromCheckbox and ns.Events.UsesSets() or false
-  local key = name .. (highlight and "+" or "-")
+  local change = ns.AddonListUI.Change(owner:GetID())
+  local key = name .. (highlight and "+" or "-") .. (change or "")
   if cache.key ~= key then
-    cache.key, cache.lines = key, buildLines(name, highlight)
+    cache.key, cache.lines = key, buildLines(name, highlight, change)
   end
   for _, line in ipairs(cache.lines) do
     AddonTooltip:AddLine(unpack(line, 1, 5))

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **[New]** See which add-ons don't match your sets: "Show in list" in the reload window opens the AddOn List on just those, and the filter dropdown has a new "Doesn't match sets" entry. In every view, a green or red bar marks the add-ons that should be enabled or disabled.
+
 ## v7 - 2026-12-27
 
 - **[New]** Override a set for the character you're playing: always on or always off. Suggested by hadevyserion on CurseForge.

@@ -7,8 +7,8 @@ local Grouping = {}
 ns.Grouping = Grouping
 
 Grouping.MODES = { "category", "set", "none" }
--- Which add-ons the list shows.
-Grouping.SHOWN = { "all", "enabled", "disabled" }
+-- Which add-ons the list shows; "mismatch" is those a reload would enable or disable to match the sets.
+Grouping.SHOWN = { "all", "enabled", "disabled", "mismatch" }
 
 local function sortKey(entry)
   return (entry.title or entry.name):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):lower()

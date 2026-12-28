@@ -47,7 +47,23 @@ function AddonListUI.ApplyEdits()
   AddonListUI.Refresh()
 end
 
+-- What a reload would do to each add-on, by index: "enable" or "disable". Worked out when first asked for after the
+-- sets changed.
+local changes
+
+-- What a reload would do to the add-on at `index` to match the sets: "enable", "disable" or nil.
+function AddonListUI.Change(index)
+  if not changes then
+    changes = {}
+    for name, change in pairs(ns.Sync.Changing(ns.Events.PendingChanges())) do
+      changes[runtime.catalog.byName[name].index] = change
+    end
+  end
+  return changes[index]
+end
+
 function AddonListUI.Refresh()
+  changes = nil
   ns.Tooltip.Invalidate()
   -- Sets work per character, so Blizzard's character choice only shows before setup.
   if AddonList and AddonList.Dropdown then
@@ -226,6 +242,34 @@ local function createGraph(entry)
   entry.alpGraph = graph
 end
 
+-- Green for add-ons that should be enabled, red for those that should be disabled.
+local CHANGE_COLORS = {
+  enable = { 0.1, 1, 0.1 },
+  disable = { 1, 0.1, 0.1 },
+}
+local CHANGE_WIDTH = 3
+
+-- A colored bar at the left edge of the rows that don't match the sets says which way; the tooltip spells it out.
+local function updateChange(entry, index)
+  local change = AddonListUI.Change(index)
+  local bar = entry.alpChange
+  if not change then
+    if bar then
+      bar:Hide()
+    end
+    return
+  end
+  if not bar then
+    bar = entry:CreateTexture(nil, "ARTWORK")
+    bar:SetWidth(CHANGE_WIDTH)
+    bar:SetPoint("TOPLEFT", entry, "TOPLEFT", 0, -1)
+    bar:SetPoint("BOTTOMLEFT", entry, "BOTTOMLEFT", 0, 1)
+    entry.alpChange = bar
+  end
+  bar:SetColorTexture(unpack(CHANGE_COLORS[change]))
+  bar:Show()
+end
+
 local function initEntry(entry, treeNode)
   local index = treeNode:GetData().addonIndex
   local name = index and C_AddOns.GetAddOnName(index)
@@ -259,6 +303,7 @@ local function initEntry(entry, treeNode)
   updateCheckbox(entry, name)
   layoutColumn(entry)
   updateGraph(entry, name)
+  updateChange(entry, index)
 end
 
 local function refreshGraphs()
@@ -292,26 +337,47 @@ local SHOW_LABELS = {
   all = "All add-ons",
   enabled = "Enabled only",
   disabled = "Disabled only",
+  mismatch = "Doesn't match sets",
 }
 
 -- Which add-ons the list shows, one of ns.Grouping.SHOWN; back to all when the list closes.
 local show = "all"
 -- What was enabled when the filter or the grouping was last picked, so rows stay while their checkboxes change.
 local enabledByIndex = {}
+-- What a reload would have done to the add-ons at that moment, "enable" or "disable", for the same reason.
+local changingByIndex = {}
 
 local function keepsRow(data)
-  return data.addonIndex ~= nil and enabledByIndex[data.addonIndex] == (show == "enabled")
+  if data.addonIndex == nil then
+    return false
+  elseif show == "mismatch" then
+    return changingByIndex[data.addonIndex] ~= nil
+  end
+  return enabledByIndex[data.addonIndex] == (show == "enabled")
 end
 
 -- Redraws the list after picking a filter or a grouping.
 local function updateRows()
   enabledByIndex = ns.Game.EnabledByIndex()
+  changingByIndex = {}
+  for name, change in pairs(ns.Sync.Changing(ns.Events.PendingChanges())) do
+    changingByIndex[runtime.catalog.byName[name].index] = change
+  end
   AddonList_Update()
 end
 
 function AddonListUI.SetShow(value)
   show = value
   updateRows()
+end
+
+-- Opens the AddOn List on the add-ons that don't match the sets, from the reload window, which comes back with
+-- what is left once the list closes.
+function AddonListUI.ShowMismatch()
+  runtime.fromPrompt = true
+  ShowUIPanel(AddonList)
+  AddonListUI.SetShow("mismatch")
+  AddonListUI.ShowDropdown:GenerateMenu()
 end
 
 -- A tree of the add-ons grouped by set or not grouped.
@@ -389,7 +455,7 @@ end
 
 local function createShowDropdown(groupDropdown)
   local dropdown = CreateFrame("DropdownButton", nil, AddonList, "WowStyle1DropdownTemplate")
-  dropdown:SetWidth(130)
+  dropdown:SetWidth(150)
   dropdown:SetPoint("RIGHT", groupDropdown, "LEFT", -6, 0)
   dropdown:SetupMenu(function(_, root)
     for _, value in ipairs(ns.Grouping.SHOWN) do
@@ -402,6 +468,8 @@ local function createShowDropdown(groupDropdown)
   end)
   return dropdown
 end
+
+local SEARCH_SHIFT = -30
 
 -- The sets panel is the left part of the AddOn List; Blizzard's content moves right by this much while it shows.
 local SIDE_WIDTH = 208
@@ -470,9 +538,10 @@ function AddonListUI.SetSideShown(shown)
     end
   end
   AddonList.SearchBox:ClearAllPoints()
-  -- Centered under the title, which Blizzard centers in the title bar right of the portrait (TitleContainer).
+  -- Under the title, which Blizzard centers in the title bar right of the portrait (TitleContainer), a little to
+  -- the left to leave room for the filter.
   local titleBar = AddonList.TitleContainer or AddonList
-  AddonList.SearchBox:SetPoint("TOP", titleBar, "TOP", 0, titleBar == AddonList and -31 or -30)
+  AddonList.SearchBox:SetPoint("TOP", titleBar, "TOP", SEARCH_SHIFT, titleBar == AddonList and -31 or -30)
   AddonList.EnableAllButton:ClearAllPoints()
   AddonList.EnableAllButton:SetPoint("BOTTOMLEFT", AddonList, "BOTTOMLEFT", shown and offset or 7, 4)
 end
@@ -624,6 +693,10 @@ function AddonListUI.Setup()
     runtime.saving = false
     show = "all"
     AddonListUI.ShowDropdown:GenerateMenu()
+    if runtime.fromPrompt then
+      runtime.fromPrompt = false
+      ns.Events.Check(false)
+    end
   end)
 
   -- This add-on stays on, so there is a way back.

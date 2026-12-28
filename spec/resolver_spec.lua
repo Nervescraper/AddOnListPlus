@@ -359,6 +359,11 @@ describe("Sync", function()
     assert.are_not.equal(key, ns.Sync.Key({ enable = { "A", "b" }, disable = {} }))
   end)
 
+  it("names the add-ons that would change", function()
+    assert.are.same({ A = "enable", b = "disable" }, ns.Sync.Changing({ enable = { "A" }, disable = { "b" } }))
+    assert.are.same({}, ns.Sync.Changing({ enable = {}, disable = {} }))
+  end)
+
   it("reports only when asked to and nothing is in the way", function()
     local state = { mode = "ask", declined = false, inCombat = false, listShown = false }
     assert.is_true(ns.Sync.ShouldReport(state))

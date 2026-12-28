@@ -32,6 +32,18 @@ function Sync.Key(changes)
   return table.concat(changes.enable, ",") .. "|" .. table.concat(changes.disable, ",")
 end
 
+-- The add-ons the changes would enable or disable: name -> "enable" or "disable".
+function Sync.Changing(changes)
+  local names = {}
+  for _, name in ipairs(changes.enable) do
+    names[name] = "enable"
+  end
+  for _, name in ipairs(changes.disable) do
+    names[name] = "disable"
+  end
+  return names
+end
+
 -- Whether a mismatch should be reported now. `state`: { mode, declined, inCombat, listShown }.
 function Sync.ShouldReport(state)
   return state.mode ~= "ignore" and not state.declined and not state.inCombat and not state.listShown

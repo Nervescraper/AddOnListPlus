@@ -360,7 +360,7 @@ local function testTexts(locale)
       check(key .. " fits below a set", width <= panel.ListArea:GetWidth() - 16, tostring(width))
     end
     local stop = textWidth(string.format(L["Don't manage %s"], name), "GameFontDisableSmall")
-    -- The reload window is 420 wide, with 200 for its two buttons.
+    -- The reload window is 520 wide, with 300 for its three buttons.
     check("Don't manage fits in the reload window", stop + 16 < 220, tostring(stop))
   end
 end
